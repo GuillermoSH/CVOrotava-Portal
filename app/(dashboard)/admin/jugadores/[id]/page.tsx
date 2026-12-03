@@ -9,7 +9,7 @@ import { RuntimePage } from "@/components/shared/RuntimePage";
 import { Bone } from "@/components/shared/skeletons";
 import {
   buildStorageTree,
-  enrichInventory,
+  enrichDeliverableInventory,
   enrichPlayerClothing,
 } from "@/lib/clothing/snapshots";
 import { requireRosterReadAccess } from "@/lib/roster/auth";
@@ -37,7 +37,7 @@ async function PlayerClothingLoader({
 }) {
   const [clothing, lots, storageTree] = await Promise.all([
     enrichPlayerClothing(playerId),
-    enrichInventory(),
+    enrichDeliverableInventory(),
     buildStorageTree(),
   ]);
 

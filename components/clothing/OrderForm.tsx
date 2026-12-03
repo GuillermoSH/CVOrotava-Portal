@@ -3,11 +3,20 @@
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 
 import { Button } from "@/components/club/Button";
 import { FormInput, FormTextarea } from "@/components/club/forms";
+import { Input } from "@/components/club/Input";
+import { Label } from "@/components/club/Label";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
+import {
+  PlannedDeliveriesEditor,
+  plannedRowsFromDeliveries,
+  plannedRowsToPayload,
+  type PlannedRowDraft,
+  type PlannedSkuOption,
+} from "@/components/clothing/PlannedDeliveriesEditor";
 import { ProductPicker } from "@/components/clothing/ProductPicker";
 import { SizePicker } from "@/components/clothing/SizePicker";
 import {
@@ -18,8 +27,10 @@ import { formatSeasonShort, getCurrentSeason } from "@/lib/season";
 import { appRoutes } from "@/lib/constants";
 import type {
   ClothingOrderWithLines,
+  ClothingPlannedDelivery,
   ClothingProduct,
   ClothingSize,
+  PlayerWithTeam,
 } from "@/lib/types/db";
 import { appToast } from "@/lib/toast";
 
@@ -47,10 +58,16 @@ function linesFromOrder(order: ClothingOrderWithLines): LineDraft[] {
 export function OrderForm({
   products,
   order,
+  players = [],
+  planned = [],
 }: {
   products: ClothingProduct[];
   /** Si se pasa, el formulario edita ese borrador. */
   order?: ClothingOrderWithLines;
+  /** Jugadores a los que se puede asignar prendas del pedido. */
+  players?: PlayerWithTeam[];
+  /** Entregas previstas ya guardadas del borrador que se edita. */
+  planned?: ClothingPlannedDelivery[];
 }) {
   const isEdit = Boolean(order);
   const router = useRouter();
@@ -61,6 +78,23 @@ export function OrderForm({
   const [lines, setLines] = useState<LineDraft[]>(() =>
     order ? linesFromOrder(order) : [emptyLine()],
   );
+  const [plannedRows, setPlannedRows] = useState<PlannedRowDraft[]>(() =>
+    plannedRowsFromDeliveries(planned),
+  );
+
+  // Prendas y tallas del pedido (sumando líneas repetidas): lo que se puede asignar a jugadores.
+  const plannedOptions = useMemo<PlannedSkuOption[]>(() => {
+    const bySku = new Map<string, PlannedSkuOption>();
+    for (const line of lines) {
+      if (!line.productId || !line.size) continue;
+      const key = `${line.productId}::${line.size}`;
+      const quantity = Math.max(0, Math.floor(Number(line.quantityOrdered)) || 0);
+      const existing = bySku.get(key);
+      if (existing) existing.ordered += quantity;
+      else bySku.set(key, { productId: line.productId, size: line.size, ordered: quantity });
+    }
+    return [...bySku.values()];
+  }, [lines]);
 
   if (products.length === 0) {
     return (
@@ -90,6 +124,11 @@ export function OrderForm({
 
   function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
+    const plannedPayload = plannedRowsToPayload(plannedRows);
+    if (!plannedPayload.ok) {
+      appToast.error(plannedPayload.error);
+      return;
+    }
     startTransition(async () => {
       const payload = {
         supplier_name: supplierName,
@@ -100,6 +139,7 @@ export function OrderForm({
           size: line.size as ClothingSize,
           quantity_ordered: Number(line.quantityOrdered),
         })),
+        planned: plannedPayload.rows,
       };
 
       const result = isEdit && order
@@ -191,29 +231,42 @@ export function OrderForm({
             </Button>
           </div>
 
-          <div className="divide-y divide-[var(--club-border)]">
+          <div className="ord-edit" role="table" aria-label="Líneas del pedido">
+            <div className="ord-edit__head" role="row">
+              <span role="columnheader">Prenda</span>
+              <span role="columnheader">Talla</span>
+              <span role="columnheader">Cantidad</span>
+              <span role="columnheader">
+                <span className="sr-only">Quitar</span>
+              </span>
+            </div>
             {lines.map((line, index) => (
-              <div
-                key={index}
-                className="grid gap-4 py-5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_auto] sm:items-end sm:gap-3"
-              >
-                <ProductPicker
-                  products={products}
-                  value={line.productId}
-                  onChange={(productId) => updateLine(index, { productId })}
-                  id={`product-${index}`}
-                />
-                <div className="grid grid-cols-2 gap-3 sm:contents">
+              <div key={index} className="ord-edit__row" role="row">
+                <div className="ord-edit__product" role="cell">
+                  <ProductPicker
+                    products={products}
+                    value={line.productId}
+                    onChange={(productId) => updateLine(index, { productId })}
+                    id={`product-${index}`}
+                    labelClassName="sm:sr-only"
+                  />
+                </div>
+                <div className="ord-edit__size" role="cell">
                   <SizePicker
                     value={line.size}
                     onChange={(size) => updateLine(index, { size })}
                     id={`size-${index}`}
+                    labelClassName="sm:sr-only"
                   />
-                  <FormInput
-                    label="Cantidad"
-                    name={`qty-${index}`}
+                </div>
+                <div className="ord-edit__qty flex flex-col gap-1.5" role="cell">
+                  <Label htmlFor={`qty-${index}`} required className="sm:sr-only">
+                    Cantidad
+                  </Label>
+                  <Input
                     id={`qty-${index}`}
-                    className="min-h-11"
+                    name={`qty-${index}`}
+                    className="min-h-11 tabular-nums"
                     type="number"
                     min={1}
                     inputMode="numeric"
@@ -222,18 +275,18 @@ export function OrderForm({
                     required
                   />
                 </div>
-                <div className="flex items-end justify-end sm:justify-start">
+                <div className="ord-edit__remove" role="cell">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="min-h-11 text-muted-foreground hover:text-destructive"
+                    className="min-h-11 min-w-11 px-0 text-muted-foreground hover:text-destructive"
                     onClick={() => removeLine(index)}
                     disabled={lines.length <= 1}
                     aria-label={`Quitar línea ${index + 1}`}
+                    title="Quitar línea"
                   >
-                    <Trash2 className="size-4 sm:mr-1.5" aria-hidden />
-                    <span className="hidden sm:inline">Quitar</span>
+                    <Trash2 className="size-4" aria-hidden />
                   </Button>
                 </div>
               </div>
@@ -250,6 +303,28 @@ export function OrderForm({
             Añadir línea
           </Button>
         </section>
+
+        {players.length > 0 ? (
+          <section
+            id="entregas-previstas"
+            className="flex scroll-mt-24 flex-col gap-5 border-t border-[var(--club-border)] pt-8"
+          >
+            <div>
+              <h2 className="ropa-section-heading">Entregas previstas</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Opcional. Asigna prendas del pedido a jugadores (con su talla y, si lleva, el
+                dorsal). Al entregar, saldrán ya preparadas.
+              </p>
+            </div>
+            <PlannedDeliveriesEditor
+              rows={plannedRows}
+              onChange={setPlannedRows}
+              options={plannedOptions}
+              products={products}
+              players={players}
+            />
+          </section>
+        ) : null}
 
         <div className="clothing-toolbar hidden border-t border-[var(--club-border)] pt-6 md:flex">
           <Button type="submit" disabled={pending}>

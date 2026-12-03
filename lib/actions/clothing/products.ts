@@ -2,6 +2,7 @@
 
 import { invalidateClothingProducts } from "@/lib/cache/invalidate";
 import { requireClothingWriteAccess } from "@/lib/clothing/auth";
+import { SERIGRAPHY_DEFAULT_CATEGORIES } from "@/lib/clothing/constants";
 import { getClothingDb } from "@/lib/clothing/repository/client";
 import { productUsedInStockMovements } from "@/lib/clothing/repository/inventory";
 import {
@@ -31,7 +32,8 @@ export async function createClothingProduct(input: unknown): Promise<ActionResul
     }
 
     const db = await getClothingDb();
-    const { model, brand, category, color, season, notes, is_shop_item } = parsed.data;
+    const { model, brand, category, color, season, notes, is_shop_item, needs_serigraphy } =
+      parsed.data;
     const duplicate = await findDuplicateProduct(db, model, brand, color, category, season);
     if (duplicate) {
       return { ok: false, error: DUPLICATE_ERROR };
@@ -45,6 +47,8 @@ export async function createClothingProduct(input: unknown): Promise<ActionResul
       season,
       notes,
       is_shop_item,
+      needs_serigraphy:
+        needs_serigraphy ?? SERIGRAPHY_DEFAULT_CATEGORIES.includes(category),
     });
     invalidateClothingProducts();
     return { ok: true, id: product.id };
@@ -62,8 +66,18 @@ export async function updateClothingProduct(input: unknown): Promise<ActionResul
     }
 
     const db = await getClothingDb();
-    const { id, model, brand, category, color, season, notes, is_shop_item, is_active } =
-      parsed.data;
+    const {
+      id,
+      model,
+      brand,
+      category,
+      color,
+      season,
+      notes,
+      is_shop_item,
+      needs_serigraphy,
+      is_active,
+    } = parsed.data;
     const existing = await getProductById(db, id);
     if (!existing) return { ok: false, error: "Prenda no encontrada" };
 
@@ -81,6 +95,7 @@ export async function updateClothingProduct(input: unknown): Promise<ActionResul
       season,
       notes,
       is_shop_item,
+      needs_serigraphy,
       is_active,
     });
     invalidateClothingProducts();

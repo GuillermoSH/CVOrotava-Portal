@@ -198,13 +198,16 @@ export type ClothingProductColor =
 
 export type ClothingProductBrand = "hummel" | "aqua_royal" | "joma" | "errea";
 
-export type ClothingOrderStatus =
-  | "draft"
-  | "ordered"
-  | "received"
-  | "at_serigraphy"
-  | "returned_from_serigraphy"
-  | "closed";
+/** El pedido es solo la compra (20261202120000_clothing_partial_receipts.sql). */
+export type ClothingOrderStatus = "draft" | "ordered" | "partially_received" | "received";
+
+/** Estados del flujo anterior: solo aparecen en el historial de pedidos antiguos. */
+export type ClothingLegacyOrderStatus = "at_serigraphy" | "returned_from_serigraphy" | "closed";
+
+/** Fase de una prenda en stock, independiente del pedido. */
+export type ClothingLotStage = "blank" | "at_serigraphy" | "ready";
+
+export type ClothingSerigraphyBatchStatus = "sent" | "returned";
 
 export type ClothingLocationType = "cabinet" | "shelf" | "box";
 
@@ -248,6 +251,8 @@ export type ClothingProduct = {
   season: string;
   is_active: boolean;
   is_shop_item: boolean;
+  /** Llega sin personalizar y pasa por serigrafía antes de entregarse. */
+  needs_serigraphy: boolean;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -259,6 +264,8 @@ export type ClothingSupplierOrder = {
   supplier_name: string;
   season: string;
   status: ClothingOrderStatus;
+  /** Se dio por recibido aunque falten unidades. */
+  receiving_closed_at: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -267,7 +274,7 @@ export type ClothingSupplierOrder = {
 export type ClothingSupplierOrderStatusEvent = {
   id: string;
   order_id: string;
-  status: ClothingOrderStatus;
+  status: ClothingOrderStatus | ClothingLegacyOrderStatus;
   changed_at: string;
   changed_by: string | null;
 };
@@ -279,6 +286,19 @@ export type ClothingSupplierOrderLine = {
   size: ClothingSize;
   quantity_ordered: number;
   quantity_received: number;
+  created_at: string;
+};
+
+/** Prenda de un pedido que se prevé entregar a un jugador (una fila = una unidad). */
+export type ClothingPlannedDelivery = {
+  id: string;
+  order_id: string;
+  player_id: string;
+  product_id: string;
+  size: ClothingSize;
+  jersey_number: number | null;
+  /** Null mientras no se haya entregado. */
+  delivered_at: string | null;
   created_at: string;
 };
 
@@ -307,8 +327,33 @@ export type ClothingInventoryLot = {
   notes: string | null;
   returned_from_serigraphy_at: string | null;
   jersey_number: number | null;
+  stage: ClothingLotStage;
+  /** Llegada del pedido que la metió en stock. */
+  source_receipt_id: string | null;
+  /** Envío a serigrafía en el que está o del que volvió. */
+  serigraphy_batch_id: string | null;
   created_at: string;
   updated_at: string;
+};
+
+/** Una llegada de un pedido: lo que llegó de cada línea en esa remesa. */
+export type ClothingOrderReceipt = {
+  id: string;
+  order_id: string;
+  received_at: string;
+  notes: string | null;
+  /** Pasó a stock unidades anotadas antes de existir las llegadas. */
+  is_backfill: boolean;
+  lines: { line_id: string; quantity: number }[];
+};
+
+export type ClothingSerigraphyBatch = {
+  id: string;
+  reference: string;
+  status: ClothingSerigraphyBatchStatus;
+  sent_at: string;
+  returned_at: string | null;
+  notes: string | null;
 };
 
 /** Enriched types for UI snapshots */

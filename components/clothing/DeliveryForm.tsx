@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Check, Minus, Plus, Trash2 } from "lucide-react";
 import { useCallback, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
@@ -12,6 +12,7 @@ import { DeliveryAddItemSheet } from "@/components/clothing/DeliveryAddItemSheet
 import { PlayerPicker } from "@/components/clothing/PlayerPicker";
 import { ProductColorBadge } from "@/components/clothing/ProductColorBadge";
 import { deliverInventoryAction } from "@/lib/actions/clothing/inventory";
+import { matchPlannedToStock } from "@/lib/clothing/plannedDeliveries";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatJerseyNumber } from "@/lib/clothing/formatJersey";
 import { formatProductName, formatProductShort } from "@/lib/clothing/formatProduct";
@@ -25,6 +26,7 @@ import { formatSeasonShort } from "@/lib/season";
 import { appRoutes } from "@/lib/constants";
 import type {
   ClothingInventoryLotWithDetails,
+  ClothingPlannedDelivery,
   ClothingPossessionItem,
   ClothingProduct,
   ClothingSize,
@@ -32,6 +34,7 @@ import type {
   PlayerWithTeam,
 } from "@/lib/types/db";
 import { appToast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 
 type DeliveryLine = {
   sourceKey: string;
@@ -48,7 +51,10 @@ export function DeliveryForm({
   storageTree,
   players,
   possession,
+  planned = [],
 }: {
+  /** Entregas previstas pendientes de todos los jugadores. */
+  planned?: ClothingPlannedDelivery[];
   lots: ClothingInventoryLotWithDetails[];
   products: ClothingProduct[];
   storageTree: ClothingStorageLocationNode[];
@@ -71,26 +77,23 @@ export function DeliveryForm({
     () => players.find((item) => item.id === playerId) ?? null,
     [players, playerId],
   );
-  const playerPossession = useMemo(
-    () => possession.filter((item) => item.player_id === playerId).slice(0, 6),
+  const allPossession = useMemo(
+    () => possession.filter((item) => item.player_id === playerId),
     [possession, playerId],
   );
+  const playerPossession = allPossession.slice(0, 8);
+  const possessionCount = allPossession.reduce((sum, item) => sum + item.quantity, 0);
 
-  const sizeWarnings = useMemo(() => {
-    if (!player?.clothing_size) return [];
-    return lines
-      .filter((line) => line.size !== player.clothing_size)
-      .map((line) => {
-        const product =
-          productById.get(line.productId) ??
-          lots.find((lot) => lot.product_id === line.productId)?.product;
-        return {
-          key: line.sourceKey,
-          label: product ? formatProductShort(product) : "Prenda",
-          size: line.size,
-        };
-      });
-  }, [lines, player, productById, lots]);
+  // Lo previsto para el jugador elegido y dónde está en stock cada prenda.
+  const plannedMatches = useMemo(
+    () =>
+      matchPlannedToStock(
+        planned.filter((item) => item.player_id === playerId),
+        pools,
+      ),
+    [planned, playerId, pools],
+  );
+  const plannedInStock = plannedMatches.filter((match) => match.pool !== null);
 
   const remainingOnPool = useCallback(
     (pool: StockPool) => {
@@ -141,6 +144,48 @@ export function DeliveryForm({
         },
       ];
     });
+  }
+
+  /**
+   * Añade al formulario lo previsto que hay en stock. Pulsarlo otra vez no duplica: deja cada
+   * prenda en las unidades previstas (o las que ya hubiera, si son más).
+   */
+  function addPlannedFromStock() {
+    if (plannedInStock.length === 0) return;
+    const needed = new Map<string, { pool: StockPool; count: number }>();
+    for (const match of plannedInStock) {
+      const pool = match.pool!;
+      const key = stockPoolKey(pool.productId, pool.size, pool.storageLocationId, pool.jerseyNumber);
+      const entry = needed.get(key);
+      if (entry) entry.count += 1;
+      else needed.set(key, { pool, count: 1 });
+    }
+    setLines((prev) => {
+      const next = [...prev];
+      for (const [key, { pool, count }] of needed) {
+        const index = next.findIndex((line) => line.sourceKey === key);
+        if (index >= 0) {
+          if (pool.jerseyNumber == null && next[index]!.quantity < count) {
+            next[index] = { ...next[index]!, quantity: count };
+          }
+          continue;
+        }
+        next.push({
+          sourceKey: key,
+          productId: pool.productId,
+          size: pool.size,
+          storageLocationId: pool.storageLocationId,
+          jerseyNumber: pool.jerseyNumber,
+          quantity: pool.jerseyNumber != null ? 1 : count,
+        });
+      }
+      return next;
+    });
+    appToast.success(
+      plannedInStock.length === 1
+        ? "Añadida 1 prenda prevista"
+        : `Añadidas ${plannedInStock.length} prendas previstas`,
+    );
   }
 
   function setLineQuantity(sourceKey: string, quantity: number) {
@@ -229,205 +274,272 @@ export function DeliveryForm({
     );
   }
 
+  const lineUnits = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const firstName = player?.full_name.split(" ")[0] ?? "";
+
   return (
     <>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-8">
-        <section className="flex flex-col gap-5">
-          <h2 className="ropa-section-heading">Jugador</h2>
-          <PlayerPicker players={players} value={playerId} onChange={setPlayerId} />
-          {player?.clothing_size ? (
-            <p className="text-sm text-muted-foreground">
-              Talla preferida en ficha:{" "}
-              <span className="font-medium text-foreground">
-                {formatClothingSize(player.clothing_size)}
-              </span>
-            </p>
-          ) : null}
-          {playerId && playerPossession.length > 0 ? (
-            <div className="rounded-xl border border-[var(--club-border)] px-4 py-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Ya en posesión
-              </p>
-              <ul className="mt-2 flex flex-col gap-1.5">
-                {playerPossession.map((item) => (
-                  <li key={item.delivery_id} className="text-sm text-foreground">
-                    {formatProductShort(item.product)} · {formatClothingSize(item.size)}
-                    {item.jersey_number != null
-                      ? ` · ${formatJerseyNumber(item.jersey_number)}`
-                      : ""}{" "}
-                    <span className="text-muted-foreground">
-                      ({item.quantity} · {formatSeasonShort(item.product.season)})
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {sizeWarnings.length > 0 ? (
-            <div className="rounded-xl border border-[var(--club-border)] bg-[var(--club-surface-2)] px-4 py-3 text-sm text-foreground">
-              <p className="font-medium">Talla distinta a la preferida</p>
-              <ul className="mt-1 list-disc pl-5 text-muted-foreground">
-                {sizeWarnings.map((warning) => (
-                  <li key={warning.key}>
-                    {warning.label}: entregas {formatClothingSize(warning.size)}, preferida{" "}
-                    {formatClothingSize(player!.clothing_size!)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <FormTextarea
-            label="Notas (opcional)"
-            name="delivery-notes"
-            id="delivery-notes"
-            rows={2}
-            maxLength={500}
-            placeholder="Ej. Equipación infantil 26/27"
-            className="min-h-[4.5rem] resize-none"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </section>
-
-        <section className="flex flex-col gap-5 border-t border-[var(--club-border)] pt-8">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="ropa-section-heading">Prendas</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {lines.length === 0
-                  ? "Aún no hay prendas"
-                  : lines.length === 1
-                    ? "1 prenda"
-                    : `${lines.length} prendas`}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="min-h-11 shrink-0"
-              onClick={() => setAddOpen(true)}
-            >
-              <Plus className="size-4" aria-hidden />
-              Añadir
-            </Button>
-          </div>
-
-          {lines.length > 0 ? (
-            <ul className="flex flex-col gap-3">
-              {lines.map((line) => {
-                const product =
-                  productById.get(line.productId) ??
-                  lots.find((lot) => lot.product_id === line.productId)?.product;
-                const pool = pools.find(
-                  (item) =>
-                    stockPoolKey(
-                      item.productId,
-                      item.size,
-                      item.storageLocationId,
-                      item.jerseyNumber,
-                    ) === line.sourceKey,
-                );
-                const max = pool ? remainingOnPool(pool) + line.quantity : line.quantity;
-                return (
-                  <li
-                    key={line.sourceKey}
-                    className="flex flex-col gap-3 rounded-xl border border-[var(--club-border)] px-4 py-3"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="flex min-w-0 items-center gap-2">
-                          <span className="truncate font-medium tracking-tight text-foreground">
-                            {product ? formatProductName(product) : "Prenda"}
-                          </span>
-                          {product ? (
-                            <ProductColorBadge color={product.color} className="shrink-0" />
-                          ) : null}
-                        </p>
-                        <p className="clothing-sheet-option__meta mt-1">
-                          <span className="clothing-sheet-option__size">
-                            {formatClothingSize(line.size)}
-                          </span>
-                          {line.jerseyNumber != null ? (
-                            <span className="clothing-sheet-option__jersey">
-                              {formatJerseyNumber(line.jerseyNumber)}
+      <form onSubmit={handleSubmit} className="dlv" aria-label="Nueva entrega">
+        <ol className="dlv-steps">
+          {/* 1 · A quién */}
+          <li className={cn("dlv-step", player && "dlv-step--done")}>
+            <span className="dlv-step__num" aria-hidden>
+              {player ? <Check className="size-3.5" /> : 1}
+            </span>
+            <div className="dlv-step__main">
+              <h2 className="dlv-step__title">¿A quién se entrega?</h2>
+              <PlayerPicker
+                players={players}
+                value={playerId}
+                onChange={setPlayerId}
+                label="Jugador que recibe la ropa"
+                hideLabel
+              />
+              {player ? (
+                <div className="dlv-player">
+                  <span className="dlv-chip">
+                    Talla en ficha{" "}
+                    <strong>
+                      {player.clothing_size ? formatClothingSize(player.clothing_size) : "sin indicar"}
+                    </strong>
+                  </span>
+                  {possessionCount > 0 ? (
+                    <details className="dlv-have">
+                      <summary className="dlv-chip dlv-chip--button">
+                        Ya tiene {possessionCount} {possessionCount === 1 ? "prenda" : "prendas"}
+                      </summary>
+                      <ul className="dlv-have__list">
+                        {playerPossession.map((item) => (
+                          <li key={item.delivery_id}>
+                            {formatProductShort(item.product)} · {formatClothingSize(item.size)}
+                            {item.jersey_number != null
+                              ? ` · ${formatJerseyNumber(item.jersey_number)}`
+                              : ""}{" "}
+                            <span className="text-muted-foreground">
+                              ({item.quantity} · {formatSeasonShort(item.product.season)})
                             </span>
-                          ) : null}
-                          {product ? (
-                            <span className="clothing-sheet-option__src">
-                              {formatSeasonShort(product.season)}
-                            </span>
-                          ) : null}
-                          {pool ? (
-                            <span className="clothing-sheet-option__src">{formatPoolSource(pool)}</span>
-                          ) : null}
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="min-h-11 shrink-0 text-muted-foreground hover:text-destructive"
-                        onClick={() =>
-                          setLines((prev) =>
-                            prev.filter((item) => item.sourceKey !== line.sourceKey),
-                          )
-                        }
-                        aria-label="Quitar prenda"
-                      >
-                        <Trash2 className="size-4" aria-hidden />
-                      </Button>
-                    </div>
-                    {line.jerseyNumber == null ? (
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-muted-foreground">Cantidad</span>
-                        <div className="clothing-qty-stepper">
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : (
+                    <span className="dlv-chip dlv-chip--quiet">Aún no tiene ropa entregada</span>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </li>
+
+          {/* 2 · Qué se lleva */}
+          <li className={cn("dlv-step", !player && "dlv-step--locked", lines.length > 0 && "dlv-step--done")}>
+            <span className="dlv-step__num" aria-hidden>
+              {lines.length > 0 ? <Check className="size-3.5" /> : 2}
+            </span>
+            <div className="dlv-step__main">
+              <div className="dlv-step__row">
+                <h2 className="dlv-step__title">
+                  ¿Qué se lleva{firstName ? ` ${firstName}` : ""}?
+                </h2>
+                {lineUnits > 0 ? (
+                  <span className="dlv-count">
+                    {lineUnits} {lineUnits === 1 ? "ud." : "uds."}
+                  </span>
+                ) : null}
+              </div>
+
+              {!player ? (
+                <p className="dlv-step__hint">
+                  Elige primero el jugador: verás lo que tiene previsto y su talla.
+                </p>
+              ) : (
+                <>
+                  {plannedMatches.length > 0 ? (
+                    <div className="dlv-planned">
+                      <div className="dlv-step__row">
+                        <p className="dlv-planned__title">Previsto para {firstName}</p>
+                        {plannedInStock.length > 0 ? (
                           <Button
                             type="button"
                             variant="secondary"
-                            size="icon"
-                            className="min-h-11 min-w-11"
-                            disabled={line.quantity <= 1}
-                            onClick={() => setLineQuantity(line.sourceKey, line.quantity - 1)}
-                            aria-label="Quitar una"
-                          >
-                            <Minus className="size-4" aria-hidden />
-                          </Button>
-                          <span className="clothing-qty-stepper__value">{line.quantity}</span>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="icon"
-                            className="min-h-11 min-w-11"
-                            disabled={line.quantity >= max}
-                            onClick={() => setLineQuantity(line.sourceKey, line.quantity + 1)}
-                            aria-label="Añadir una"
+                            size="sm"
+                            className="min-h-10 shrink-0"
+                            onClick={addPlannedFromStock}
                           >
                             <Plus className="size-4" aria-hidden />
+                            Añadir lo previsto ({plannedInStock.length})
                           </Button>
-                        </div>
+                        ) : null}
                       </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
+                      <ul className="dlv-planned__list">
+                        {plannedMatches.map(({ planned: item, pool }) => {
+                          const product =
+                            productById.get(item.product_id) ??
+                            lots.find((lot) => lot.product_id === item.product_id)?.product;
+                          return (
+                            <li key={item.id}>
+                              <span className="min-w-0">
+                                {product ? formatProductShort(product) : "Prenda"} ·{" "}
+                                {formatClothingSize(item.size)}
+                                {item.jersey_number != null
+                                  ? ` · ${formatJerseyNumber(item.jersey_number)}`
+                                  : ""}
+                              </span>
+                              <span className={pool ? "dlv-planned__ok" : "dlv-planned__no"}>
+                                {pool ? `En stock · ${formatPoolSource(pool)}` : "Aún no hay en stock"}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
 
-          <button type="button" onClick={() => setAddOpen(true)} className="clothing-add-card">
-            <Plus className="size-5 text-brand" aria-hidden />
-            <span className="clothing-add-card__label">
-              {lines.length === 0 ? "Añadir prenda del stock" : "Añadir otra prenda"}
+                  {lines.length > 0 ? (
+                    <ul className="dlv-lines">
+                      {lines.map((line) => {
+                        const product =
+                          productById.get(line.productId) ??
+                          lots.find((lot) => lot.product_id === line.productId)?.product;
+                        const pool = pools.find(
+                          (item) =>
+                            stockPoolKey(
+                              item.productId,
+                              item.size,
+                              item.storageLocationId,
+                              item.jerseyNumber,
+                            ) === line.sourceKey,
+                        );
+                        const max = pool ? remainingOnPool(pool) + line.quantity : line.quantity;
+                        const offSize =
+                          player.clothing_size != null && line.size !== player.clothing_size;
+                        return (
+                          <li key={line.sourceKey} className="dlv-line">
+                            <div className="min-w-0 flex-1">
+                              <p className="flex min-w-0 items-center gap-2">
+                                <span className="truncate font-medium tracking-tight text-foreground">
+                                  {product ? formatProductName(product) : "Prenda"}
+                                </span>
+                                {product ? (
+                                  <ProductColorBadge color={product.color} className="shrink-0" />
+                                ) : null}
+                              </p>
+                              <p className="clothing-sheet-option__meta mt-1">
+                                <span className="clothing-sheet-option__size">
+                                  {formatClothingSize(line.size)}
+                                </span>
+                                {line.jerseyNumber != null ? (
+                                  <span className="clothing-sheet-option__jersey">
+                                    {formatJerseyNumber(line.jerseyNumber)}
+                                  </span>
+                                ) : null}
+                                {pool ? (
+                                  <span className="clothing-sheet-option__src">{formatPoolSource(pool)}</span>
+                                ) : null}
+                                {offSize ? (
+                                  <span className="dlv-line__warn">
+                                    Su talla es {formatClothingSize(player.clothing_size!)}
+                                  </span>
+                                ) : null}
+                              </p>
+                            </div>
+                            {line.jerseyNumber == null ? (
+                              <div className="clothing-qty-stepper dlv-line__qty">
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="icon"
+                                  className="min-h-10 min-w-10"
+                                  disabled={line.quantity <= 1}
+                                  onClick={() => setLineQuantity(line.sourceKey, line.quantity - 1)}
+                                  aria-label="Quitar una"
+                                >
+                                  <Minus className="size-4" aria-hidden />
+                                </Button>
+                                <span className="clothing-qty-stepper__value">{line.quantity}</span>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="icon"
+                                  className="min-h-10 min-w-10"
+                                  disabled={line.quantity >= max}
+                                  onClick={() => setLineQuantity(line.sourceKey, line.quantity + 1)}
+                                  aria-label="Añadir una"
+                                >
+                                  <Plus className="size-4" aria-hidden />
+                                </Button>
+                              </div>
+                            ) : null}
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-10 shrink-0 text-muted-foreground hover:text-destructive"
+                              onClick={() =>
+                                setLines((prev) =>
+                                  prev.filter((item) => item.sourceKey !== line.sourceKey),
+                                )
+                              }
+                              aria-label="Quitar prenda"
+                            >
+                              <Trash2 className="size-4" aria-hidden />
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+
+                  <button type="button" onClick={() => setAddOpen(true)} className="dlv-add">
+                    <Plus className="size-4" aria-hidden />
+                    {lines.length === 0 ? "Añadir prenda del almacén" : "Añadir otra prenda"}
+                  </button>
+                </>
+              )}
+            </div>
+          </li>
+
+          {/* 3 · Registrar */}
+          <li className={cn("dlv-step", lines.length === 0 && "dlv-step--locked")}>
+            <span className="dlv-step__num" aria-hidden>
+              3
             </span>
-            <span className="clothing-add-card__hint">Por tipo, nombre, dorsal o temporada</span>
-          </button>
-        </section>
-
-        <div className="hidden sm:block">
-          <Button type="submit" className="min-h-11" disabled={pending}>
-            {pending ? "Guardando…" : "Registrar entrega"}
-          </Button>
-        </div>
+            <div className="dlv-step__main">
+              <h2 className="dlv-step__title">Registrar</h2>
+              <details className="dlv-note" open={notes.length > 0 || undefined}>
+                <summary>{notes ? "Nota" : "Añadir una nota (opcional)"}</summary>
+                <FormTextarea
+                  label="Nota de la entrega"
+                  name="delivery-notes"
+                  id="delivery-notes"
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Ej. Equipación infantil 26/27"
+                  className="min-h-[4.5rem] resize-none"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </details>
+              <div className="dlv-submit">
+                <p className="dlv-step__hint">
+                  {!player
+                    ? "Falta el jugador."
+                    : lines.length === 0
+                      ? "Falta añadir alguna prenda."
+                      : `${lineUnits} ${lineUnits === 1 ? "prenda" : "prendas"} para ${player.full_name}. Salen del stock al registrar.`}
+                </p>
+                <div className="hidden sm:block">
+                  <Button
+                    type="submit"
+                    className="min-h-11"
+                    disabled={pending || !player || lines.length === 0}
+                  >
+                    {pending ? "Guardando…" : "Registrar entrega"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ol>
       </form>
 
       <DeliveryAddItemSheet
@@ -444,12 +556,14 @@ export function DeliveryForm({
             type: "button",
             label: "Añadir prenda",
             variant: "secondary",
+            disabled: !player,
             onClick: () => setAddOpen(true),
           },
           {
             type: "button",
             label: "Registrar entrega",
             pending,
+            disabled: !player || lines.length === 0,
             onClick: () => handleSubmit(),
           },
         ]}

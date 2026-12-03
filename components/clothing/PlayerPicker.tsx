@@ -13,6 +13,9 @@ import { searchIncludes } from "@/lib/text/search";
 import { cn } from "@/lib/utils";
 import type { PlayerWithTeam } from "@/lib/types/db";
 
+/** Letras mínimas antes de listar a nadie: obliga a filtrar en vez de recorrer toda la plantilla. */
+const MIN_QUERY = 3;
+
 function playerMatches(player: PlayerWithTeam, query: string): boolean {
   return searchIncludes(`${player.full_name} ${player.team?.name ?? ""}`, query);
 }
@@ -22,17 +25,26 @@ export function PlayerPicker({
   value,
   onChange,
   id = "player",
+  label = "Jugador",
+  hideLabel = false,
 }: {
   players: PlayerWithTeam[];
   value: string;
   onChange: (playerId: string) => void;
   id?: string;
+  label?: string;
+  /** La etiqueta solo para lectores de pantalla (cuando el contexto ya dice qué se elige). */
+  hideLabel?: boolean;
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [query, setQuery] = useState("");
   const selected = players.find((player) => player.id === value);
 
+  const typed = query.trim().length;
+  const searching = typed >= MIN_QUERY;
+
   const groups = useMemo(() => {
+    if (query.trim().length < MIN_QUERY) return [];
     const filtered = players.filter((player) => playerMatches(player, query));
     const byTeam = new Map<string, PlayerWithTeam[]>();
     for (const player of filtered) {
@@ -58,7 +70,9 @@ export function PlayerPicker({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label id={`${id}-label`}>Jugador</Label>
+      <Label id={`${id}-label`} className={hideLabel ? "sr-only" : undefined}>
+        {label}
+      </Label>
 
       <button
         type="button"
@@ -93,13 +107,21 @@ export function PlayerPicker({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por nombre o equipo"
+            placeholder="Nombre, apellido o equipo"
             aria-label="Buscar jugador"
             className="min-h-11"
             autoFocus
           />
-          {groups.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Ningún jugador coincide.</p>
+          {!searching ? (
+            <p className="player-picker__hint" aria-live="polite">
+              {typed === 0
+                ? `Escribe al menos ${MIN_QUERY} letras del nombre o del equipo.`
+                : `Sigue escribiendo: ${MIN_QUERY - typed} ${MIN_QUERY - typed === 1 ? "letra más" : "letras más"}.`}
+            </p>
+          ) : groups.length === 0 ? (
+            <p className="player-picker__hint" aria-live="polite">
+              Ningún jugador coincide con «{query.trim()}».
+            </p>
           ) : (
             <div className="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto">
               {groups.map(([team, members]) => (

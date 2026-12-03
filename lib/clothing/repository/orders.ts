@@ -1,7 +1,8 @@
-import { ORDER_TRANSITIONS } from "@/lib/clothing/constants";
+import { ORDER_BACKWARD_TRANSITIONS, ORDER_TRANSITIONS } from "@/lib/clothing/constants";
+import { stockRollbackBlocker } from "@/lib/clothing/orderRollback";
 import type { ClothingDb } from "@/lib/clothing/repository/client";
 import { dbErrorMessage } from "@/lib/clothing/repository/helpers";
-import { createInventoryLotsFromOrder } from "@/lib/clothing/repository/inventory";
+import { deleteLotsByIds, listLotsByOrder } from "@/lib/clothing/repository/inventory";
 import {
   mapOrder,
   mapOrderLine,
@@ -231,6 +232,25 @@ export async function updateDraftOrder(
   };
 }
 
+async function countOrderReceipts(db: ClothingDb, orderId: string): Promise<number> {
+  const { count, error } = await db
+    .from("clothing_supplier_order_receipts")
+    .select("id", { count: "exact", head: true })
+    .eq("order_id", orderId);
+  if (error) {
+    if (/does not exist|schema cache/i.test(error.message)) return 0;
+    throw new Error(dbErrorMessage(error));
+  }
+  return count ?? 0;
+}
+
+const HAS_RECEIPTS =
+  "Este pedido ya tiene llegadas registradas. Deshazlas antes desde la pestaña «Llegadas».";
+
+/**
+ * Cambio manual de estado: enviar el borrador o volver a borrador. Recibiendo y recibido los
+ * deciden las llegadas (ver `register_clothing_order_receipt`).
+ */
 export async function updateOrderStatus(
   db: ClothingDb,
   orderId: string,
@@ -240,16 +260,22 @@ export async function updateOrderStatus(
   const existing = await getOrderWithLines(db, orderId);
   if (!existing) throw new Error("Pedido no encontrado");
 
-  const allowed = ORDER_TRANSITIONS[existing.order.status];
+  const allowed = [
+    ...ORDER_TRANSITIONS[existing.order.status],
+    ...ORDER_BACKWARD_TRANSITIONS[existing.order.status],
+  ];
   if (!allowed.includes(status)) {
     throw new Error("Transición de estado no permitida");
+  }
+  if (status === "draft" && (await countOrderReceipts(db, orderId)) > 0) {
+    throw new Error(HAS_RECEIPTS);
   }
 
   const changedAt = new Date().toISOString();
 
   const { data, error } = await db
     .from("clothing_supplier_orders")
-    .update({ status, updated_at: changedAt })
+    .update({ status, updated_at: changedAt, receiving_closed_at: null })
     .eq("id", orderId)
     .select("*")
     .single();
@@ -263,7 +289,8 @@ export async function updateOrderStatus(
     changed_by: changedBy ?? null,
   });
 
-  if (status === "draft" && existing.order.status === "ordered") {
+  // Volver a borrador: lo anotado como recibido (sin llegadas) se pone a cero.
+  if (status === "draft") {
     const { error: resetError } = await db
       .from("clothing_supplier_order_lines")
       .update({ quantity_received: 0 })
@@ -271,50 +298,25 @@ export async function updateOrderStatus(
     if (resetError) throw new Error(dbErrorMessage(resetError));
   }
 
-  if (status === "returned_from_serigraphy") {
-    await createInventoryLotsFromOrder(db, orderId);
-  }
-
   return mapOrder(data);
 }
 
-const RECEIVED_EDITABLE_STATUSES: ClothingOrderStatus[] = ["ordered", "received"];
-
-export async function updateOrderLineReceived(
-  db: ClothingDb,
-  lineId: string,
-  quantityReceived: number,
-): Promise<ClothingSupplierOrderLine> {
-  const { data: lineRow, error: fetchError } = await db
-    .from("clothing_supplier_order_lines")
-    .select("*")
-    .eq("id", lineId)
-    .maybeSingle();
-
-  if (fetchError) throw new Error(dbErrorMessage(fetchError));
-  if (!lineRow) throw new Error("Línea no encontrada");
-
-  const order = await getOrderWithLines(db, lineRow.order_id);
-  if (!order) throw new Error("Pedido no encontrado");
-  if (!RECEIVED_EDITABLE_STATUSES.includes(order.order.status)) {
-    throw new Error("Solo se pueden anotar recibidas en pedido enviado o recibido");
+/** Elimina un pedido sin llegadas registradas (con llegadas, hay que deshacerlas antes). */
+export async function deleteOrder(db: ClothingDb, orderId: string): Promise<void> {
+  const existing = await getOrderWithLines(db, orderId);
+  if (!existing) throw new Error("Pedido no encontrado");
+  if ((await countOrderReceipts(db, orderId)) > 0) throw new Error(HAS_RECEIPTS);
+  // Stock del sistema anterior (vuelta de serigrafía): solo si sigue intacto.
+  const lots = await listLotsByOrder(db, orderId);
+  if (lots.length > 0) {
+    const blocker = stockRollbackBlocker(lots, existing.lines);
+    if (blocker) throw new Error(blocker);
+    await deleteLotsByIds(
+      db,
+      lots.map((lot) => lot.id),
+    );
   }
-
-  const { data, error } = await db
-    .from("clothing_supplier_order_lines")
-    .update({ quantity_received: quantityReceived })
-    .eq("id", lineId)
-    .select("*")
-    .single();
-
-  if (error) throw new Error(dbErrorMessage(error));
-
-  await db
-    .from("clothing_supplier_orders")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", lineRow.order_id);
-
-  return mapOrderLine(data);
+  await deleteOrdersByIds(db, [orderId]);
 }
 
 export async function deleteDraftOrder(db: ClothingDb, orderId: string): Promise<void> {

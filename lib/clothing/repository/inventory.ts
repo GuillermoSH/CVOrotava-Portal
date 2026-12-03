@@ -1,8 +1,9 @@
 import type { ClothingDb } from "@/lib/clothing/repository/client";
 import { dbErrorMessage } from "@/lib/clothing/repository/helpers";
-import { mapLot, mapOrderLine, mapStockMovement } from "@/lib/clothing/repository/mappers";
+import { mapLot, mapStockMovement } from "@/lib/clothing/repository/mappers";
 import type {
   ClothingInventoryLot,
+  ClothingLotStage,
   ClothingSize,
   ClothingStockMovement,
   ClothingStockMovementKind,
@@ -13,6 +14,19 @@ export async function listInventoryLots(db: ClothingDb): Promise<ClothingInvento
     .from("clothing_inventory_lots")
     .select("*")
     .order("updated_at", { ascending: false });
+
+  if (error) throw new Error(dbErrorMessage(error));
+  return (data ?? []).map(mapLot);
+}
+
+export async function listLotsByOrder(
+  db: ClothingDb,
+  orderId: string,
+): Promise<ClothingInventoryLot[]> {
+  const { data, error } = await db
+    .from("clothing_inventory_lots")
+    .select("*")
+    .eq("source_order_id", orderId);
 
   if (error) throw new Error(dbErrorMessage(error));
   return (data ?? []).map(mapLot);
@@ -166,51 +180,6 @@ export async function createManualInventoryBatch(
   return (data ?? []).map(mapLot);
 }
 
-export async function createInventoryLotsFromOrder(
-  db: ClothingDb,
-  orderId: string,
-): Promise<void> {
-  const { data: lineRows, error: lineError } = await db
-    .from("clothing_supplier_order_lines")
-    .select("*")
-    .eq("order_id", orderId);
-
-  if (lineError) throw new Error(dbErrorMessage(lineError));
-
-  const ts = new Date().toISOString();
-
-  for (const row of lineRows ?? []) {
-    const line = mapOrderLine(row);
-
-    const { count, error: existsError } = await db
-      .from("clothing_inventory_lots")
-      .select("*", { count: "exact", head: true })
-      .eq("source_line_id", line.id);
-
-    if (existsError) throw new Error(dbErrorMessage(existsError));
-    if ((count ?? 0) > 0) continue;
-
-    const qty =
-      line.quantity_received > 0 ? line.quantity_received : line.quantity_ordered;
-    if (qty <= 0) continue;
-
-    const { error: insertError } = await db.from("clothing_inventory_lots").insert({
-      product_id: line.product_id,
-      size: line.size,
-      quantity: qty,
-      status: "pending_storage",
-      storage_location_id: null,
-      source_type: "order",
-      source_order_id: orderId,
-      source_line_id: line.id,
-      returned_from_serigraphy_at: ts,
-      notes: null,
-    });
-
-    if (insertError) throw new Error(dbErrorMessage(insertError));
-  }
-}
-
 export async function deleteLotsByIds(db: ClothingDb, ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   const { error } = await db.from("clothing_inventory_lots").delete().in("id", ids);
@@ -318,12 +287,14 @@ export async function listLotsForSku(
   size: ClothingSize,
   storageLocationId: string | null,
   jerseyNumber: number | null = null,
+  stages: ClothingLotStage[] = ["ready"],
 ): Promise<ClothingInventoryLot[]> {
   let query = db
     .from("clothing_inventory_lots")
     .select("*")
     .eq("product_id", productId)
     .eq("size", size)
+    .in("stage", stages)
     .order("created_at", { ascending: true });
 
   query =
@@ -356,6 +327,9 @@ export async function applyStockOutLines(
     }[];
   },
 ): Promise<void> {
+  // Solo se entrega lo listo; una baja puede sacar también prendas sin personalizar.
+  const stages: ClothingLotStage[] =
+    input.kind === "delivery" ? ["ready"] : ["ready", "blank"];
   const demand = new Map<string, { line: (typeof input.lines)[number]; quantity: number }>();
   for (const line of input.lines) {
     const jerseyNumber = line.jerseyNumber ?? null;
@@ -372,6 +346,7 @@ export async function applyStockOutLines(
       line.size,
       line.storageLocationId,
       line.jerseyNumber ?? null,
+      stages,
     );
     const available = lots.reduce((sum, lot) => sum + lot.quantity, 0);
     if (quantity > available) {
@@ -387,6 +362,7 @@ export async function applyStockOutLines(
       line.size,
       line.storageLocationId,
       jerseyNumber,
+      stages,
     );
     let remaining = line.quantity;
     for (const lot of lots) {

@@ -4,8 +4,6 @@ import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ClothingHubSearch } from "@/components/clothing/ClothingHubSearch";
-import { ClothingHubQuickLinks } from "@/components/clothing/ClothingHubQuickLinks";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
 import { Input } from "@/components/club/Input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/club/Card";
@@ -334,14 +332,22 @@ function PaymentsBody() {
 function HubBody() {
   return (
     <div className="ropa-hub">
-      <div className="ropa-hub__ahora">
-        <Bone className="h-4 w-48" />
-        <Bone className="h-[7.5rem] w-full rounded-[var(--radius-md)]" />
-      </div>
-      <ClothingHubSearch />
-      <section className="ropa-hub__ops">
-        <h2 className="ropa-section-label">Accesos rápidos</h2>
-        <ClothingHubQuickLinks />
+      <section className="ropa-circuit ord-panel">
+        <Bone className="h-5 w-44" />
+        <Bone className="h-3 w-72 max-w-full" />
+        <div className="ord-pipe">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Bone key={i} className="h-14 w-full rounded-[var(--radius-md)] md:h-24" />
+          ))}
+        </div>
+      </section>
+      <section className="ropa-hub__orders">
+        <Bone className="h-4 w-36" />
+        <div className="ropa-hub__order-grid">
+          {Array.from({ length: 3 }, (_, i) => (
+            <Bone key={i} className="h-36 w-full rounded-[var(--radius-md)]" />
+          ))}
+        </div>
       </section>
     </div>
   );

@@ -75,49 +75,84 @@ export const CLOTHING_BRAND_LABELS: Record<ClothingBrandName, string> = {
   errea: "Errea",
 };
 
-export const ORDER_STATUSES = [
-  "draft",
-  "ordered",
-  "received",
-  "at_serigraphy",
-  "returned_from_serigraphy",
-  "closed",
-] as const;
+/**
+ * El pedido es solo la compra. La serigrafía y la entrega van por prenda (fase del lote), no por
+ * pedido: ver `LOT_STAGES` y `supabase/migrations/20261202120000_clothing_partial_receipts.sql`.
+ */
+export const ORDER_STATUSES = ["draft", "ordered", "partially_received", "received"] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   draft: "Borrador",
-  ordered: "Pedido enviado",
+  ordered: "Enviado",
+  partially_received: "Recibiendo",
   received: "Recibido",
+};
+
+/** Nombres de los estados del flujo anterior, para el historial de pedidos antiguos. */
+export const ORDER_HISTORY_LABELS: Record<string, string> = {
+  ...ORDER_STATUS_LABELS,
+  ordered: "Pedido enviado",
+  partially_received: "Primera llegada",
+  received: "Recibido entero",
   at_serigraphy: "En serigrafía",
-  returned_from_serigraphy: "Vuelta serigrafía",
+  returned_from_serigraphy: "Vuelta de serigrafía",
   closed: "Cerrado",
 };
 
-/** Kanban columns (excludes closed). */
-export const KANBAN_STATUSES: OrderStatus[] = [
-  "draft",
-  "ordered",
-  "received",
-  "at_serigraphy",
-  "returned_from_serigraphy",
-];
+/** Pedidos abiertos: los que aún esperan algo del proveedor. */
+export const OPEN_ORDER_STATUSES: OrderStatus[] = ["draft", "ordered", "partially_received"];
 
+/** Se pueden registrar llegadas (si no se ha dado por recibido). */
+export function canReceive(status: OrderStatus): boolean {
+  return status === "ordered" || status === "partially_received";
+}
+
+/** Avance manual: solo enviar el borrador. Lo demás lo deciden las llegadas. */
 export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   draft: ["ordered"],
-  /** `draft` = escape hatch (volver a borrador); no es el avance normal. */
-  ordered: ["received", "draft"],
-  received: ["at_serigraphy"],
-  at_serigraphy: ["returned_from_serigraphy"],
-  returned_from_serigraphy: ["closed"],
-  closed: [],
+  ordered: ["draft"],
+  partially_received: ["draft"],
+  received: [],
+};
+
+/** Volver a borrador solo sin llegadas registradas (lo comprueba el repositorio). */
+export const ORDER_BACKWARD_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  draft: [],
+  ordered: ["draft"],
+  partially_received: ["draft"],
+  received: [],
 };
 
 /** Avance lineal del pedido (excluye la marcha atrás a borrador). */
 export function getForwardOrderTransitions(status: OrderStatus): OrderStatus[] {
   return ORDER_TRANSITIONS[status].filter((next) => next !== "draft");
 }
+
+/** Fase de una prenda en stock. */
+export const LOT_STAGES = ["blank", "at_serigraphy", "ready"] as const;
+export type LotStage = (typeof LOT_STAGES)[number];
+
+export const LOT_STAGE_LABELS: Record<LotStage, string> = {
+  blank: "Sin personalizar",
+  at_serigraphy: "En serigrafía",
+  ready: "Lista para entregar",
+};
+
+export const LOT_STAGE_SHORT_LABELS: Record<LotStage, string> = {
+  blank: "Sin personalizar",
+  at_serigraphy: "En serigrafía",
+  ready: "Lista",
+};
+
+/** Categorías que por defecto pasan por serigrafía (escudo o dorsal). */
+export const SERIGRAPHY_DEFAULT_CATEGORIES: ClothingCategory[] = [
+  "shirt_warmup",
+  "shirt_competition",
+  "sweatshirt",
+  "jacket",
+];
 
 export const LOCATION_TYPES = ["cabinet", "shelf", "box"] as const;
 export type LocationType = (typeof LOCATION_TYPES)[number];
@@ -151,12 +186,6 @@ export const STOCK_MOVEMENT_KIND_LABELS = {
 
 /** Active club season at module load. Prefer `getCurrentSeason()` in forms. */
 export const CURRENT_SEASON = getCurrentSeason();
-
-/** Alias for kanban column statuses. */
-export const CLOTHING_KANBAN_STATUSES = KANBAN_STATUSES;
-
-/** Alias for transition map. */
-export const ORDER_STATUS_TRANSITIONS = ORDER_TRANSITIONS;
 
 /** Alias for product category labels. */
 export const PRODUCT_CATEGORY_LABELS = CLOTHING_CATEGORY_LABELS;

@@ -36,6 +36,7 @@ import {
   CLOTHING_COLORS,
   CLOTHING_COLOR_LABELS,
   PRODUCT_CATEGORY_LABELS,
+  SERIGRAPHY_DEFAULT_CATEGORIES,
 } from "@/lib/clothing/constants";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
 import { searchIncludes } from "@/lib/text/search";
@@ -66,6 +67,9 @@ type FormState = {
   season: string;
   notes: string;
   is_shop_item: boolean;
+  needs_serigraphy: boolean;
+  /** Si se ha tocado a mano, cambiar de categoría ya no lo cambia. */
+  serigraphyTouched: boolean;
 };
 
 const emptyForm = (): FormState => ({
@@ -77,6 +81,8 @@ const emptyForm = (): FormState => ({
   season: getCurrentSeason(),
   notes: "",
   is_shop_item: false,
+  needs_serigraphy: SERIGRAPHY_DEFAULT_CATEGORIES.includes("shirt_competition"),
+  serigraphyTouched: false,
 });
 
 function formFromProduct(
@@ -95,6 +101,8 @@ function formFromProduct(
     season: product.season,
     notes: product.notes ?? "",
     is_shop_item: product.is_shop_item,
+    needs_serigraphy: product.needs_serigraphy,
+    serigraphyTouched: true,
   };
 }
 
@@ -235,6 +243,7 @@ export function ProductsPageClient({
       season: form.season.trim(),
       notes: form.notes.trim() || undefined,
       is_shop_item: form.is_shop_item,
+      needs_serigraphy: form.needs_serigraphy,
     };
 
     const validation = validateProductFormInput(payload);
@@ -645,9 +654,13 @@ export function ProductsPageClient({
               error={toFieldError(fieldErrors.category)}
               onChange={(e) => {
                 clearFieldError("category");
+                const category = e.target.value as ClothingProductCategory;
                 setForm((f) => ({
                   ...f,
-                  category: e.target.value as ClothingProductCategory,
+                  category,
+                  needs_serigraphy: f.serigraphyTouched
+                    ? f.needs_serigraphy
+                    : SERIGRAPHY_DEFAULT_CATEGORIES.includes(category),
                 }));
               }}
               options={CLOTHING_CATEGORIES.map((cat) => ({
@@ -686,7 +699,23 @@ export function ProductsPageClient({
             }}
             options={seasonOptions}
           />
-          <div className="rounded-lg border border-[var(--club-border)] p-3">
+          <div className="flex flex-col gap-3 rounded-lg border border-[var(--club-border)] p-3">
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 shrink-0 rounded border-[var(--club-border)] accent-brand"
+                checked={form.needs_serigraphy}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, needs_serigraphy: e.target.checked, serigraphyTouched: true }))
+                }
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-foreground">Pasa por serigrafía</span>
+                <span className="text-xs text-muted-foreground">
+                  Al llegar entra «sin personalizar» y no se puede entregar hasta que vuelva de serigrafía.
+                </span>
+              </span>
+            </label>
             <label className="flex cursor-pointer items-start gap-2.5">
               <input
                 type="checkbox"

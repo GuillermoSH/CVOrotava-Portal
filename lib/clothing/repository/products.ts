@@ -73,11 +73,13 @@ export async function createProduct(
     season: string;
     notes?: string | null;
     is_shop_item?: boolean;
+    needs_serigraphy?: boolean;
   },
 ): Promise<ClothingProduct> {
   const { data, error } = await db
     .from("clothing_products")
     .insert({
+      ...(input.needs_serigraphy !== undefined ? { needs_serigraphy: input.needs_serigraphy } : {}),
       model: input.model.trim(),
       brand: input.brand,
       category: input.category,
@@ -105,6 +107,7 @@ export async function updateProduct(
     season: string;
     notes?: string | null;
     is_shop_item?: boolean;
+    needs_serigraphy?: boolean;
     is_active?: boolean;
   },
 ): Promise<ClothingProduct> {
@@ -119,6 +122,7 @@ export async function updateProduct(
   };
   if (input.is_shop_item !== undefined) patch.is_shop_item = input.is_shop_item;
   if (input.is_active !== undefined) patch.is_active = input.is_active;
+  if (input.needs_serigraphy !== undefined) patch.needs_serigraphy = input.needs_serigraphy;
 
   const { data, error } = await db
     .from("clothing_products")

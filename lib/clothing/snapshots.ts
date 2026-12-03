@@ -6,6 +6,7 @@ import {
   getCachedActiveProductsSnapshot,
   getCachedAllProductsSnapshot,
 } from "@/lib/clothing/cached-products";
+import { OPEN_ORDER_STATUSES } from "@/lib/clothing/constants";
 import { computePossessionFromMovements, filterPossessionBySeason } from "@/lib/clothing/possession";
 import { getClothingDb } from "@/lib/clothing/repository/client";
 import {
@@ -20,6 +21,7 @@ import { listLocations } from "@/lib/clothing/repository/locations";
 import { listOrderStatusEvents } from "@/lib/clothing/repository/orders";
 import { listActivePlayers } from "@/lib/clothing/repository/players";
 import { listProducts } from "@/lib/clothing/repository/products";
+import { isDeliverableLot, isLotInClub } from "@/lib/clothing/stockSources";
 import type {
   ClothingDeliveryHistoryItem,
   ClothingInventoryLotWithDetails,
@@ -47,8 +49,19 @@ export async function getOrderById(
   return { ...order, status_events };
 }
 
+/** Todo el stock, en cualquier fase (también lo que está en serigrafía). */
 export async function enrichInventory(): Promise<ClothingInventoryLotWithDetails[]> {
   return getCachedInventorySnapshot();
+}
+
+/** Stock que está en el club: sin personalizar o listo (no lo que está en serigrafía). */
+export async function enrichWarehouseInventory(): Promise<ClothingInventoryLotWithDetails[]> {
+  return (await getCachedInventorySnapshot()).filter(isLotInClub);
+}
+
+/** Stock que se puede entregar a un jugador (ya pasó por serigrafía o no la necesita). */
+export async function enrichDeliverableInventory(): Promise<ClothingInventoryLotWithDetails[]> {
+  return (await getCachedInventorySnapshot()).filter(isDeliverableLot);
 }
 
 export async function enrichDeliveryHistory(): Promise<ClothingDeliveryHistoryItem[]> {
@@ -149,6 +162,10 @@ export type ClothingHubKpis = {
   pendingStorageLots: number;
   storedUnits: number;
   pendingStorageUnits: number;
+  /** Prendas en el club que aún hay que enviar a serigrafía. */
+  blankUnits: number;
+  /** Prendas que están ahora en la serigrafía. */
+  atSerigraphyUnits: number;
   featuredOpenOrder: {
     id: string;
     reference: string;
@@ -164,16 +181,20 @@ export async function getClothingHubKpis(): Promise<ClothingHubKpis> {
     getCachedInventorySnapshot(),
   ]);
 
-  const open = orders.filter((o) => o.status !== "closed");
+  const open = orders.filter((o) => OPEN_ORDER_STATUSES.includes(o.status));
   const featured = open[0] ?? null;
-  const pendingLots = lots.filter((l) => l.status === "pending_storage");
-  const storedLots = lots.filter((l) => l.status === "stored");
+  const inClub = lots.filter(isLotInClub);
+  const pendingLots = inClub.filter((l) => l.status === "pending_storage");
+  const storedLots = inClub.filter((l) => l.status === "stored");
+  const units = (list: typeof lots) => list.reduce((sum, l) => sum + l.quantity, 0);
 
   return {
     openOrders: open.length,
     pendingStorageLots: pendingLots.length,
-    storedUnits: storedLots.reduce((sum, l) => sum + l.quantity, 0),
-    pendingStorageUnits: pendingLots.reduce((sum, l) => sum + l.quantity, 0),
+    storedUnits: units(storedLots),
+    pendingStorageUnits: units(pendingLots),
+    blankUnits: units(lots.filter((l) => l.stage === "blank")),
+    atSerigraphyUnits: units(lots.filter((l) => l.stage === "at_serigraphy")),
     featuredOpenOrder: featured
       ? {
           id: featured.id,

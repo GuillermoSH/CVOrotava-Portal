@@ -97,8 +97,10 @@ Operate surfaces use one workhorse sans (system UI stack). Hierarchy: page `.sec
 
 - Ropa routes wrap in `.ropa-board` (`app/(dashboard)/admin/ropa/layout.tsx`) with horizontal `.ropa-board-nav`.
 - Hub first viewport (`.ropa-hub`): tight `.ropa-hub__ahora` (meta + lit band) → search → ops lanes; section gap 1.25rem, ahora cluster 0.35rem.
-- Order detail: `.ropa-panel` (status + sets stepper + cockpit) then verification groups.
-- Mobile-first warehouse density; desktop adds kanban and denser verification strips.
+- Order detail (`.ord-page`): `.ord-bar` (4-step journey Borrador → Enviado → Recibiendo → Recibido + `.ord-flow` stacked bar of where every unit is) → tabs Líneas / Llegadas / Stock / Entregas previstas; desktop 1200px+ adds a sticky right rail (next step + facts).
+- Arrivals are registered per garment and size in `OrderReceiptSheet` (full-height sheet on mobile, right drawer on desktop) with `QuantityStepper` (44px −/+ targets). Each arrival enters stock immediately.
+- Serigraphy (`/admin/ropa/serigrafia`, `.ser-*`): por enviar (blank lots, can mix orders) and envíos fuera with full or partial return. Lot stages: sin personalizar → en serigrafía → lista.
+- Orders list: filter chips Abiertos / Recibidos / Todos; cards on mobile, table with arrival meter on desktop (no kanban: status follows arrivals, it is not dragged).
 - Structural breakpoints (collapse columns / stack), not fluid display type.
 
 ## Elevation & Depth
@@ -119,7 +121,10 @@ Prefer `--radius-sm` / `--radius-md` on ropa board chrome (tighter than marketin
 | `ropa-verify-group` | Product → compact size chips (recibidas/pedidas), same density as `ropa-size-qty` |
 | `ropa-sets` | Order progress as Odoo-style arrow ribbon (no numbers; soft lit current) |
 | `ropa-status` | Compact status chip |
-| `ropa-order-row` / `ropa-kanban-*` | Order list & board |
+| `ropa-order-row` / `ord-arrival` | Order list (card + arrival meter) |
+| `ord-flow` | Stacked bar: entregadas / listas / en serigrafía / sin personalizar / sin pasar al stock / por llegar |
+| `ord-rcv-*` + `QuantityStepper` | Quantity per size in sheets (arrivals, serigraphy) |
+| `ser-*` | Serigraphy page: KPIs, pending groups, batch cards |
 | Club `Button` / forms | Shared controls; keep vocabulary consistent |
 
 Sheets/dialogs for clothing keep existing behavior; chrome follows opaque drawer tokens.

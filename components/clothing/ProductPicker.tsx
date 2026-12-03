@@ -38,6 +38,7 @@ export function ProductPicker({
   onChange,
   id = "product",
   showSeason = false,
+  labelClassName,
 }: {
   products: ClothingProduct[];
   value: string;
@@ -45,6 +46,8 @@ export function ProductPicker({
   id?: string;
   /** Muestra la temporada del modelo (p. ej. stock multi-temporada). */
   showSeason?: boolean;
+  /** Clases de la etiqueta (p. ej. `sm:sr-only` en una tabla con cabecera común). */
+  labelClassName?: string;
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -111,7 +114,9 @@ export function ProductPicker({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Label id={`${id}-label`}>Prenda</Label>
+      <Label id={`${id}-label`} className={labelClassName}>
+        Prenda
+      </Label>
 
       <button
         type="button"

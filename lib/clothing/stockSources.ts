@@ -10,6 +10,16 @@ import type {
 
 export const PENDING_STOCK_LOCATION = "pending";
 
+/** Se puede entregar: ya pasó por serigrafía (o no la necesita). */
+export function isDeliverableLot(lot: Pick<ClothingInventoryLotWithDetails, "stage">): boolean {
+  return lot.stage === "ready";
+}
+
+/** Está físicamente en el club (lo que está en serigrafía no). */
+export function isLotInClub(lot: Pick<ClothingInventoryLotWithDetails, "stage">): boolean {
+  return lot.stage !== "at_serigraphy";
+}
+
 export type StockPool = {
   productId: string;
   size: ClothingSize;

@@ -1,232 +1,269 @@
 "use client";
 
+import { MoreHorizontal } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { appToast } from "@/lib/toast";
 
 import { Button } from "@/components/club/Button";
 import { ConfirmDialog } from "@/components/club/ConfirmDialog";
 import {
-  ClothingBottomSheet,
-  ClothingSheetOption,
-} from "@/components/clothing/ClothingBottomSheet";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/club/DropdownMenu";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
-import { updateOrderStatus } from "@/lib/actions/clothing/orders";
+import { openOrderReceiptSheet } from "@/components/clothing/OrderReceiptSheet";
 import {
-  getForwardOrderTransitions,
-  ORDER_STATUS_LABELS,
-  ORDER_STATUS_TRANSITIONS,
-} from "@/lib/clothing/constants";
+  deleteOrderAction,
+  setOrderReceivingClosedAction,
+  stockOrderBackfillAction,
+  updateOrderStatus,
+} from "@/lib/actions/clothing/orders";
+import { canReceive } from "@/lib/clothing/constants";
+import type { OrderPrimaryAction } from "@/lib/clothing/orderNextStep";
+import { appRoutes } from "@/lib/constants";
+import { appToast } from "@/lib/toast";
 import type { ClothingOrderStatus } from "@/lib/types/db";
 
-const transitionLabels: Partial<Record<ClothingOrderStatus, string>> = {
-  ordered: "Marcar como pedido enviado",
-  received: "Marcar como recibido",
-  at_serigraphy: "Enviar a serigrafía",
-  returned_from_serigraphy: "Registrar vuelta de serigrafía",
-  closed: "Cerrar pedido",
-};
+type Dialog =
+  | { kind: "close-receiving" }
+  | { kind: "reopen-receiving" }
+  | { kind: "backfill" }
+  | { kind: "draft" }
+  | { kind: "delete" }
+  | null;
 
-type ConfirmKind = "serigraphy_missing" | "inventory" | null;
+const HAS_RECEIPTS =
+  "Este pedido ya tiene llegadas registradas. Deshazlas antes desde la pestaña «Llegadas».";
 
 export function OrderStatusActions({
   orderId,
+  reference,
   status,
-  missingUnits = 0,
-  missingSizes = 0,
+  primary,
+  receivingClosed,
+  hasReceipts,
+  missingUnits,
+  unstockedUnits,
 }: {
   orderId: string;
+  /** Referencia del pedido: hay que escribirla para volver a borrador o eliminar. */
+  reference: string;
   status: ClothingOrderStatus;
-  missingUnits?: number;
-  missingSizes?: number;
+  primary: OrderPrimaryAction | null;
+  receivingClosed: boolean;
+  hasReceipts: boolean;
+  missingUnits: number;
+  unstockedUnits: number;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
-  const [confirmNext, setConfirmNext] = useState<ClothingOrderStatus | null>(null);
-  const [reopenDraftOpen, setReopenDraftOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
 
-  const forwardStatuses = getForwardOrderTransitions(status);
-  const canReopenDraft = ORDER_STATUS_TRANSITIONS[status].includes("draft");
+  const receiving = canReceive(status) && !receivingClosed;
+  const canGoDraft = status === "ordered" || status === "partially_received";
 
-  function runTransition(next: ClothingOrderStatus) {
+  function run(task: () => Promise<{ ok: true } | { ok: false; error: string }>, message: string) {
     startTransition(async () => {
-      const result = await updateOrderStatus({ order_id: orderId, status: next });
+      const result = await task();
       if (!result.ok) {
         appToast.error(result.error);
         return;
       }
-      appToast.success(
-        next === "draft"
-          ? "Pedido vuelto a borrador"
-          : `Estado actualizado: ${ORDER_STATUS_LABELS[next]}`,
-      );
-      setSheetOpen(false);
-      setConfirmNext(null);
-      setConfirmKind(null);
-      setReopenDraftOpen(false);
+      appToast.success(message);
+      setDialog(null);
       router.refresh();
     });
   }
 
-  function handleTransition(next: ClothingOrderStatus) {
-    if (next === "at_serigraphy" && missingUnits > 0) {
-      setConfirmNext(next);
-      setConfirmKind("serigraphy_missing");
-      return;
+  function runPrimary() {
+    if (!primary) return;
+    if (primary.kind === "send") {
+      run(() => updateOrderStatus({ order_id: orderId, status: "ordered" }), "Pedido marcado como enviado");
+    } else if (primary.kind === "receive") {
+      openOrderReceiptSheet();
+    } else if (primary.kind === "backfill") {
+      setDialog({ kind: "backfill" });
     }
-    if (next === "returned_from_serigraphy") {
-      setConfirmNext(next);
-      setConfirmKind("inventory");
-      return;
-    }
-    runTransition(next);
   }
 
-  if (forwardStatuses.length === 0 && !canReopenDraft) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No hay más transiciones en este pedido.
-      </p>
-    );
+  function runDelete() {
+    startTransition(async () => {
+      const result = await deleteOrderAction({ order_id: orderId });
+      if (!result.ok) {
+        appToast.error(result.error);
+        return;
+      }
+      appToast.success("Pedido eliminado");
+      setDialog(null);
+      router.push(appRoutes.clothing.orders);
+      router.refresh();
+    });
   }
 
-  const primaryNext = forwardStatuses[0];
-  const primaryLabel = primaryNext
-    ? (transitionLabels[primaryNext] ?? ORDER_STATUS_LABELS[primaryNext])
-    : "Cambiar estado";
-  const hasMultiple = forwardStatuses.length > 1;
+  const closeDialog = () => {
+    if (!pending) setDialog(null);
+  };
 
-  const confirmTitle =
-    confirmKind === "serigraphy_missing"
-      ? "Recepción incompleta"
-      : "Generar inventario";
-  const confirmDescription =
-    confirmKind === "serigraphy_missing"
-      ? `Faltan ${missingUnits} uds en ${missingSizes} talla${missingSizes === 1 ? "" : "s"}. ¿Enviar igual a serigrafía?`
-      : "Se crearán lotes pendientes de ubicar en almacén.";
-  const confirmPrimaryLabel =
-    confirmKind === "serigraphy_missing" ? "Enviar igual" : "Continuar";
+  const primaryButton = primary ? (
+    primary.kind === "link" ? (
+      <Link href={primary.href} className="btn-primary hidden min-h-10 items-center px-5 md:inline-flex">
+        {primary.label}
+      </Link>
+    ) : (
+      <Button
+        type="button"
+        className="hidden min-h-10 px-5 md:inline-flex"
+        disabled={pending}
+        onClick={runPrimary}
+      >
+        {pending && primary.kind === "send" ? "Guardando…" : primary.label}
+      </Button>
+    )
+  ) : null;
 
-  /** En borrador la ficha ya usa sticky para «Guardar cambios»; botones inline en móvil. */
-  const useInlineMobileActions = status === "draft";
+  const blockedDraft = dialog?.kind === "draft" && hasReceipts;
+  const blockedDelete = dialog?.kind === "delete" && hasReceipts;
 
   return (
     <>
-      <div
-        className={
-          useInlineMobileActions ? "flex flex-wrap gap-2" : "hidden flex-wrap gap-2 md:flex"
-        }
-      >
-        {forwardStatuses.map((next) => (
-          <Button
-            key={next}
-            type="button"
-            variant={next === "closed" ? "secondary" : "primary"}
-            size="sm"
+      <div className="flex flex-wrap items-center gap-3">
+        {primaryButton}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="btn-secondary inline-flex min-h-11 items-center gap-1.5 md:min-h-10"
+            aria-label="Más opciones del pedido"
             disabled={pending}
-            onClick={() => handleTransition(next)}
           >
-            {transitionLabels[next] ?? ORDER_STATUS_LABELS[next]}
-          </Button>
-        ))}
-        {canReopenDraft ? (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={pending}
-            onClick={() => setReopenDraftOpen(true)}
-          >
-            Volver a borrador
-          </Button>
-        ) : null}
+            <MoreHorizontal className="size-4" aria-hidden />
+            <span className="sr-only md:not-sr-only">Más opciones</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-64">
+            {receiving && primary?.kind !== "receive" ? (
+              <DropdownMenuItem onClick={openOrderReceiptSheet}>Registrar llegada</DropdownMenuItem>
+            ) : null}
+            {unstockedUnits > 0 ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "backfill" })}>
+                Pasar al stock lo anotado ({unstockedUnits})
+              </DropdownMenuItem>
+            ) : null}
+            {receiving && hasReceipts && missingUnits > 0 ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "close-receiving" })}>
+                Dar por recibido (no llegará más)
+              </DropdownMenuItem>
+            ) : null}
+            {receivingClosed ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "reopen-receiving" })}>
+                Reabrir la recepción
+              </DropdownMenuItem>
+            ) : null}
+            {canGoDraft ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "draft" })}>
+                Volver a borrador
+              </DropdownMenuItem>
+            ) : null}
+            {status !== "draft" ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "delete" })}>
+              Eliminar pedido
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {!useInlineMobileActions ? (
+      {primary ? (
         <div className="md:hidden">
           <ClothingStickyActionBar
             actions={[
-              ...(primaryNext
-                ? [
-                    {
-                      type: "button" as const,
-                      label: hasMultiple ? "Cambiar estado" : primaryLabel,
-                      pending,
-                      onClick: () => setSheetOpen(true),
-                    },
-                  ]
-                : []),
-              ...(canReopenDraft
-                ? [
-                    {
-                      type: "button" as const,
-                      label: "Volver a borrador",
-                      pending,
-                      variant: "secondary" as const,
-                      onClick: () => setReopenDraftOpen(true),
-                    },
-                  ]
-                : []),
+              primary.kind === "link"
+                ? { type: "link", label: primary.label, href: primary.href }
+                : { type: "button", label: primary.label, pending, onClick: runPrimary },
             ]}
           />
         </div>
       ) : null}
 
-      <ClothingBottomSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
-        title="Siguiente paso"
-        description="Elige el nuevo estado del pedido."
-      >
-        <div className="flex flex-col gap-2">
-          {forwardStatuses.map((next) => (
-            <ClothingSheetOption
-              key={next}
-              onSelect={() => handleTransition(next)}
-            >
-              {transitionLabels[next] ?? ORDER_STATUS_LABELS[next]}
-            </ClothingSheetOption>
-          ))}
-        </div>
-      </ClothingBottomSheet>
+      <ConfirmDialog
+        open={dialog?.kind === "backfill"}
+        onClose={closeDialog}
+        title="Pasar al stock lo anotado"
+        description={`Se crearán ${unstockedUnits} unidades nuevas en stock, pendientes de ubicar. Si estas prendas ya están cargadas a mano en el almacén, no lo hagas: se duplicarían. Las que pasan por serigrafía quedarán «sin personalizar». Se puede deshacer desde «Llegadas».`}
+        confirmLabel="Pasar al stock"
+        pending={pending}
+        onConfirm={() =>
+          run(() => stockOrderBackfillAction({ order_id: orderId }), `${unstockedUnits} unidades pasadas al stock`)
+        }
+      />
 
-      <ClothingBottomSheet
-        open={confirmKind !== null && confirmNext !== null}
-        onClose={() => {
-          setConfirmKind(null);
-          setConfirmNext(null);
-        }}
-        title={confirmTitle}
-        description={confirmDescription}
-        primaryAction={{
-          label: confirmPrimaryLabel,
-          pending,
-          onClick: () => {
-            if (confirmNext) runTransition(confirmNext);
-          },
-        }}
-        secondaryAction={{
-          label: "Cancelar",
-          onClick: () => {
-            setConfirmKind(null);
-            setConfirmNext(null);
-          },
+      <ConfirmDialog
+        open={dialog?.kind === "close-receiving"}
+        onClose={closeDialog}
+        title="Dar por recibido"
+        description={`Faltan ${missingUnits} uds. El pedido pasará a «Recibido» y no se registrarán más llegadas, salvo que reabras la recepción. Lo que ya está en stock no cambia.`}
+        confirmLabel="Dar por recibido"
+        pending={pending}
+        onConfirm={() =>
+          run(
+            () => setOrderReceivingClosedAction({ order_id: orderId, closed: true }),
+            "Pedido dado por recibido",
+          )
+        }
+      />
+
+      <ConfirmDialog
+        open={dialog?.kind === "reopen-receiving"}
+        onClose={closeDialog}
+        title="Reabrir la recepción"
+        description="El pedido vuelve a esperar lo que falta y podrás registrar más llegadas."
+        confirmLabel="Reabrir"
+        pending={pending}
+        onConfirm={() =>
+          run(
+            () => setOrderReceivingClosedAction({ order_id: orderId, closed: false }),
+            "Recepción reabierta",
+          )
+        }
+      />
+
+      <ConfirmDialog
+        open={dialog?.kind === "draft"}
+        onClose={closeDialog}
+        title={blockedDraft ? "No se puede volver a borrador" : "Volver a borrador"}
+        description={
+          blockedDraft
+            ? HAS_RECEIPTS
+            : "El pedido dejará de estar enviado y podrás editar su contenido. Lo anotado como recibido se pondrá a cero."
+        }
+        confirmLabel={blockedDraft ? "Entendido" : "Volver a borrador"}
+        destructive={!blockedDraft}
+        requireText={blockedDraft ? undefined : reference}
+        pending={pending}
+        onConfirm={() => {
+          if (blockedDraft) setDialog(null);
+          else run(() => updateOrderStatus({ order_id: orderId, status: "draft" }), "Pedido vuelto a borrador");
         }}
       />
 
       <ConfirmDialog
-        open={reopenDraftOpen}
-        onClose={() => {
-          if (!pending) setReopenDraftOpen(false);
-        }}
-        title="Volver a borrador"
-        description="El pedido dejará de estar marcado como enviado. Podrás editar el contenido; las unidades recibidas se pondrán a cero y tendrás que volver a confirmar el envío."
-        confirmLabel="Volver a borrador"
-        destructive
+        open={dialog?.kind === "delete"}
+        onClose={closeDialog}
+        title={blockedDelete ? "No se puede eliminar" : "Eliminar pedido"}
+        description={
+          blockedDelete
+            ? HAS_RECEIPTS
+            : "Se borrará el pedido con sus líneas y entregas previstas. Esta acción no se puede deshacer."
+        }
+        confirmLabel={blockedDelete ? "Entendido" : "Eliminar"}
+        destructive={!blockedDelete}
+        requireText={blockedDelete ? undefined : reference}
         pending={pending}
-        onConfirm={() => runTransition("draft")}
+        onConfirm={() => {
+          if (blockedDelete) setDialog(null);
+          else runDelete();
+        }}
       />
     </>
   );
