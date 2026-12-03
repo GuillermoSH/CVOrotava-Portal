@@ -15,91 +15,79 @@ import {
   DropdownMenuTrigger,
 } from "@/components/club/DropdownMenu";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
-import { deleteOrderAction, updateOrderStatus } from "@/lib/actions/clothing/orders";
+import { openOrderReceiptSheet } from "@/components/clothing/OrderReceiptSheet";
 import {
-  getForwardOrderTransitions,
-  ORDER_BACKWARD_TRANSITIONS,
-  ORDER_STATUS_LABELS,
-} from "@/lib/clothing/constants";
+  deleteOrderAction,
+  setOrderReceivingClosedAction,
+  stockOrderBackfillAction,
+  updateOrderStatus,
+} from "@/lib/actions/clothing/orders";
+import { canReceive } from "@/lib/clothing/constants";
+import type { OrderPrimaryAction } from "@/lib/clothing/orderNextStep";
 import { appRoutes } from "@/lib/constants";
 import { appToast } from "@/lib/toast";
 import type { ClothingOrderStatus } from "@/lib/types/db";
 
-const transitionLabels: Partial<Record<ClothingOrderStatus, string>> = {
-  ordered: "Marcar como pedido enviado",
-  received: "Marcar como recibido",
-  at_serigraphy: "Enviar a serigrafía",
-  returned_from_serigraphy: "Registrar vuelta de serigrafía",
-  closed: "Cerrar pedido",
-};
-
-/** Qué pasa al volver atrás a cada estado (se enseña antes de confirmar). */
-const backwardConsequence: Partial<Record<ClothingOrderStatus, string>> = {
-  draft:
-    "El pedido dejará de estar marcado como enviado y podrás editar su contenido. Las unidades recibidas se pondrán a cero y tendrás que volver a confirmar el envío.",
-  ordered: "El pedido vuelve a «Pedido enviado». Las unidades recibidas que anotaste se conservan.",
-  received: "El pedido vuelve a «Recibido». Podrás revisar la recepción o enviarlo de nuevo a serigrafía.",
-  at_serigraphy:
-    "El pedido vuelve a «En serigrafía». Se borrarán los lotes que se crearon al volver (siguen sin ubicar ni entregar) y se generarán de nuevo al registrar la vuelta.",
-  returned_from_serigraphy: "Se reabre el pedido: volverá a «Vuelta serigrafía» con su stock tal como está.",
-};
-
 type Dialog =
-  | { kind: "forward-serigraphy-missing" }
-  | { kind: "forward-inventory" }
-  | { kind: "backward"; target: ClothingOrderStatus }
+  | { kind: "close-receiving" }
+  | { kind: "reopen-receiving" }
+  | { kind: "backfill" }
+  | { kind: "draft" }
   | { kind: "delete" }
   | null;
+
+const HAS_RECEIPTS =
+  "Este pedido ya tiene llegadas registradas. Deshazlas antes desde la pestaña «Llegadas».";
 
 export function OrderStatusActions({
   orderId,
   reference,
   status,
-  missingUnits = 0,
-  missingSizes = 0,
-  stockBlocker = null,
-  leadAction = null,
+  primary,
+  receivingClosed,
+  hasReceipts,
+  missingUnits,
+  unstockedUnits,
 }: {
   orderId: string;
   /** Referencia del pedido: hay que escribirla para volver a borrador o eliminar. */
   reference: string;
   status: ClothingOrderStatus;
-  missingUnits?: number;
-  missingSizes?: number;
-  /**
-   * Paso pendiente que pasa a ser el botón principal (p. ej. «Ubicar lotes»); el avance de estado
-   * queda como secundario hasta que esté hecho.
-   */
-  leadAction?: { label: string; href: string } | null;
-  /** Motivo por el que no se puede deshacer el stock generado (vuelta de serigrafía o cerrado). */
-  stockBlocker?: string | null;
+  primary: OrderPrimaryAction | null;
+  receivingClosed: boolean;
+  hasReceipts: boolean;
+  missingUnits: number;
+  unstockedUnits: number;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [dialog, setDialog] = useState<Dialog>(null);
 
-  const next = getForwardOrderTransitions(status)[0] ?? null;
-  const back = ORDER_BACKWARD_TRANSITIONS[status][0] ?? null;
-  // Solo volver desde «Vuelta serigrafía» borra stock; lo demás no tiene requisitos de stock.
-  const backBlocker = status === "returned_from_serigraphy" ? stockBlocker : null;
-  const deleteBlocker =
-    status === "returned_from_serigraphy" || status === "closed" ? stockBlocker : null;
+  const receiving = canReceive(status) && !receivingClosed;
+  const canGoDraft = status === "ordered" || status === "partially_received";
 
-  function runTransition(target: ClothingOrderStatus) {
+  function run(task: () => Promise<{ ok: true } | { ok: false; error: string }>, message: string) {
     startTransition(async () => {
-      const result = await updateOrderStatus({ order_id: orderId, status: target });
+      const result = await task();
       if (!result.ok) {
         appToast.error(result.error);
         return;
       }
-      appToast.success(
-        target === "draft"
-          ? "Pedido vuelto a borrador"
-          : `Estado actualizado: ${ORDER_STATUS_LABELS[target]}`,
-      );
+      appToast.success(message);
       setDialog(null);
       router.refresh();
     });
+  }
+
+  function runPrimary() {
+    if (!primary) return;
+    if (primary.kind === "send") {
+      run(() => updateOrderStatus({ order_id: orderId, status: "ordered" }), "Pedido marcado como enviado");
+    } else if (primary.kind === "receive") {
+      openOrderReceiptSheet();
+    } else if (primary.kind === "backfill") {
+      setDialog({ kind: "backfill" });
+    }
   }
 
   function runDelete() {
@@ -116,54 +104,34 @@ export function OrderStatusActions({
     });
   }
 
-  function handleForward() {
-    if (!next) return;
-    if (next === "at_serigraphy" && missingUnits > 0) {
-      setDialog({ kind: "forward-serigraphy-missing" });
-      return;
-    }
-    if (next === "returned_from_serigraphy") {
-      setDialog({ kind: "forward-inventory" });
-      return;
-    }
-    runTransition(next);
-  }
-
-  const nextLabel = next ? (transitionLabels[next] ?? ORDER_STATUS_LABELS[next]) : null;
   const closeDialog = () => {
     if (!pending) setDialog(null);
   };
 
-  const blockedBackward = dialog?.kind === "backward" && backBlocker;
-  const blockedDelete = dialog?.kind === "delete" && deleteBlocker;
+  const primaryButton = primary ? (
+    primary.kind === "link" ? (
+      <Link href={primary.href} className="btn-primary hidden min-h-10 items-center px-5 md:inline-flex">
+        {primary.label}
+      </Link>
+    ) : (
+      <Button
+        type="button"
+        className="hidden min-h-10 px-5 md:inline-flex"
+        disabled={pending}
+        onClick={runPrimary}
+      >
+        {pending && primary.kind === "send" ? "Guardando…" : primary.label}
+      </Button>
+    )
+  ) : null;
+
+  const blockedDraft = dialog?.kind === "draft" && hasReceipts;
+  const blockedDelete = dialog?.kind === "delete" && hasReceipts;
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
-        {leadAction ? (
-          <Link
-            href={leadAction.href}
-            className="btn-primary hidden min-h-10 items-center px-5 md:inline-flex"
-          >
-            {leadAction.label}
-          </Link>
-        ) : null}
-
-        {nextLabel ? (
-          <Button
-            type="button"
-            variant={leadAction ? "secondary" : "primary"}
-            className={
-              leadAction
-                ? "hidden min-h-10 md:inline-flex"
-                : "hidden min-h-10 px-5 md:inline-flex"
-            }
-            disabled={pending}
-            onClick={handleForward}
-          >
-            {pending ? "Guardando…" : nextLabel}
-          </Button>
-        ) : null}
+        {primaryButton}
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -175,17 +143,30 @@ export function OrderStatusActions({
             <span className="sr-only md:not-sr-only">Más opciones</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-64">
-            {leadAction && nextLabel ? (
-              <DropdownMenuItem className="md:hidden" onClick={handleForward}>
-                {nextLabel}
+            {receiving && primary?.kind !== "receive" ? (
+              <DropdownMenuItem onClick={openOrderReceiptSheet}>Registrar llegada</DropdownMenuItem>
+            ) : null}
+            {unstockedUnits > 0 ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "backfill" })}>
+                Pasar al stock lo anotado ({unstockedUnits})
               </DropdownMenuItem>
             ) : null}
-            {back ? (
-              <DropdownMenuItem onClick={() => setDialog({ kind: "backward", target: back })}>
-                Volver a «{ORDER_STATUS_LABELS[back]}»
+            {receiving && hasReceipts && missingUnits > 0 ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "close-receiving" })}>
+                Dar por recibido (no llegará más)
               </DropdownMenuItem>
             ) : null}
-            {back ? <DropdownMenuSeparator /> : null}
+            {receivingClosed ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "reopen-receiving" })}>
+                Reabrir la recepción
+              </DropdownMenuItem>
+            ) : null}
+            {canGoDraft ? (
+              <DropdownMenuItem onClick={() => setDialog({ kind: "draft" })}>
+                Volver a borrador
+              </DropdownMenuItem>
+            ) : null}
+            {status !== "draft" ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem variant="destructive" onClick={() => setDialog({ kind: "delete" })}>
               Eliminar pedido
             </DropdownMenuItem>
@@ -193,71 +174,76 @@ export function OrderStatusActions({
         </DropdownMenu>
       </div>
 
-      {leadAction || nextLabel ? (
+      {primary ? (
         <div className="md:hidden">
           <ClothingStickyActionBar
             actions={[
-              leadAction
-                ? { type: "link", label: leadAction.label, href: leadAction.href }
-                : {
-                    type: "button",
-                    label: nextLabel ?? "",
-                    pending,
-                    onClick: handleForward,
-                  },
+              primary.kind === "link"
+                ? { type: "link", label: primary.label, href: primary.href }
+                : { type: "button", label: primary.label, pending, onClick: runPrimary },
             ]}
           />
         </div>
       ) : null}
 
       <ConfirmDialog
-        open={dialog?.kind === "forward-serigraphy-missing" || dialog?.kind === "forward-inventory"}
+        open={dialog?.kind === "backfill"}
         onClose={closeDialog}
-        title={
-          dialog?.kind === "forward-serigraphy-missing"
-            ? "Enviar a serigrafía con faltantes"
-            : "Registrar la vuelta de serigrafía"
-        }
-        description={
-          dialog?.kind === "forward-serigraphy-missing"
-            ? `Faltan ${missingUnits} uds en ${missingSizes} talla${missingSizes === 1 ? "" : "s"}. Lo no recibido no entrará al almacén después.`
-            : "Se crearán los lotes pendientes de ubicar en el almacén del club."
-        }
-        confirmLabel={dialog?.kind === "forward-serigraphy-missing" ? "Enviar igual" : "Registrar vuelta"}
+        title="Pasar al stock lo anotado"
+        description={`Se crearán ${unstockedUnits} unidades nuevas en stock, pendientes de ubicar. Si estas prendas ya están cargadas a mano en el almacén, no lo hagas: se duplicarían. Las que pasan por serigrafía quedarán «sin personalizar». Se puede deshacer desde «Llegadas».`}
+        confirmLabel="Pasar al stock"
         pending={pending}
-        onConfirm={() => {
-          if (next) runTransition(next);
-        }}
+        onConfirm={() =>
+          run(() => stockOrderBackfillAction({ order_id: orderId }), `${unstockedUnits} unidades pasadas al stock`)
+        }
       />
 
       <ConfirmDialog
-        open={dialog?.kind === "backward"}
+        open={dialog?.kind === "close-receiving"}
         onClose={closeDialog}
-        title={
-          blockedBackward
-            ? "No se puede volver atrás"
-            : dialog?.kind === "backward"
-              ? `Volver a «${ORDER_STATUS_LABELS[dialog.target]}»`
-              : ""
+        title="Dar por recibido"
+        description={`Faltan ${missingUnits} uds. El pedido pasará a «Recibido» y no se registrarán más llegadas, salvo que reabras la recepción. Lo que ya está en stock no cambia.`}
+        confirmLabel="Dar por recibido"
+        pending={pending}
+        onConfirm={() =>
+          run(
+            () => setOrderReceivingClosedAction({ order_id: orderId, closed: true }),
+            "Pedido dado por recibido",
+          )
         }
+      />
+
+      <ConfirmDialog
+        open={dialog?.kind === "reopen-receiving"}
+        onClose={closeDialog}
+        title="Reabrir la recepción"
+        description="El pedido vuelve a esperar lo que falta y podrás registrar más llegadas."
+        confirmLabel="Reabrir"
+        pending={pending}
+        onConfirm={() =>
+          run(
+            () => setOrderReceivingClosedAction({ order_id: orderId, closed: false }),
+            "Recepción reabierta",
+          )
+        }
+      />
+
+      <ConfirmDialog
+        open={dialog?.kind === "draft"}
+        onClose={closeDialog}
+        title={blockedDraft ? "No se puede volver a borrador" : "Volver a borrador"}
         description={
-          blockedBackward
-            ? (backBlocker ?? undefined)
-            : dialog?.kind === "backward"
-              ? backwardConsequence[dialog.target]
-              : undefined
+          blockedDraft
+            ? HAS_RECEIPTS
+            : "El pedido dejará de estar enviado y podrás editar su contenido. Lo anotado como recibido se pondrá a cero."
         }
-        confirmLabel={blockedBackward ? "Entendido" : "Volver atrás"}
-        destructive={!blockedBackward}
-        requireText={
-          dialog?.kind === "backward" && dialog.target === "draft" && !blockedBackward
-            ? reference
-            : undefined
-        }
+        confirmLabel={blockedDraft ? "Entendido" : "Volver a borrador"}
+        destructive={!blockedDraft}
+        requireText={blockedDraft ? undefined : reference}
         pending={pending}
         onConfirm={() => {
-          if (blockedBackward) setDialog(null);
-          else if (dialog?.kind === "backward") runTransition(dialog.target);
+          if (blockedDraft) setDialog(null);
+          else run(() => updateOrderStatus({ order_id: orderId, status: "draft" }), "Pedido vuelto a borrador");
         }}
       />
 
@@ -267,8 +253,8 @@ export function OrderStatusActions({
         title={blockedDelete ? "No se puede eliminar" : "Eliminar pedido"}
         description={
           blockedDelete
-            ? (deleteBlocker ?? undefined)
-            : "Se borrará el pedido con sus líneas y entregas previstas (y su stock si aún está sin tocar). Esta acción no se puede deshacer."
+            ? HAS_RECEIPTS
+            : "Se borrará el pedido con sus líneas y entregas previstas. Esta acción no se puede deshacer."
         }
         confirmLabel={blockedDelete ? "Entendido" : "Eliminar"}
         destructive={!blockedDelete}

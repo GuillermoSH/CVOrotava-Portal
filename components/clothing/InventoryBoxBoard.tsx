@@ -25,6 +25,7 @@ function lotSubtitle(lot: ClothingInventoryLotWithDetails) {
   const parts = [formatClothingSize(lot.size)];
   if (lot.jersey_number != null) parts.push(formatJerseyNumber(lot.jersey_number));
   if (competitionNeedsJersey(lot.product, lot.jersey_number)) parts.push("Falta #");
+  if (lot.stage === "blank") parts.push("Sin personalizar");
   return parts.join(" · ");
 }
 

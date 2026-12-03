@@ -6,7 +6,7 @@ import { getClothingDb } from "@/lib/clothing/repository/client";
 import { listPendingPlanned } from "@/lib/clothing/repository/plannedDeliveries";
 import {
   buildStorageTree,
-  enrichInventory,
+  enrichWarehouseInventory,
   enrichOrders,
   getAllProductsSnapshot,
   getRosterSnapshot,
@@ -31,7 +31,7 @@ async function ClothingWarehouseContent({
   await requireClothingReadAccess();
   const [params, lots, storageTree, products, orders, pendingPlanned, roster] = await Promise.all([
     searchParams,
-    enrichInventory(),
+    enrichWarehouseInventory(),
     buildStorageTree(),
     getAllProductsSnapshot(),
     enrichOrders(),

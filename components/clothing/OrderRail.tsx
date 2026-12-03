@@ -1,13 +1,10 @@
-import { CheckCircle2, ChevronDown, Circle } from "lucide-react";
+import { Check, ChevronDown, Compass } from "lucide-react";
 import Link from "next/link";
 
-import { ORDER_STATUS_LABELS } from "@/lib/clothing/constants";
-import { competitionNeedsJersey } from "@/lib/clothing/formatJersey";
+import { ORDER_HISTORY_LABELS } from "@/lib/clothing/constants";
 import type { OrderNextStep } from "@/lib/clothing/orderNextStep";
-import { summarizeOrderReceiving } from "@/lib/clothing/orderReceiving";
 import type {
-  ClothingInventoryLotWithDetails,
-  ClothingOrderLineWithProduct,
+  ClothingOrderReceipt,
   ClothingOrderStatus,
   ClothingPlannedDelivery,
   ClothingSupplierOrderStatusEvent,
@@ -23,11 +20,32 @@ function formatDateTime(iso: string) {
   });
 }
 
-/** Qué hay que hacer ahora: el hallazgo de hoy, los pasos de la fase y dónde se hace cada uno. */
+const PRENDA_FLOW: { label: string; tone: string; text: string }[] = [
+  { label: "Por llegar", tone: "ord-flow--missing", text: "Pedida al proveedor. Entra al registrar la llegada." },
+  {
+    label: "Sin personalizar",
+    tone: "ord-flow--blank",
+    text: "Ya está en el club. Solo las prendas que pasan por serigrafía (se marca en Prendas).",
+  },
+  { label: "En serigrafía", tone: "ord-flow--seri", text: "Enviada desde la página Serigrafía. Vuelve al marcar su vuelta." },
+  { label: "Lista", tone: "ord-flow--ready", text: "Se puede ubicar en una caja y entregar." },
+  { label: "Entregada", tone: "ord-flow--out", text: "Registrada en Entregas a un jugador." },
+];
+
+/**
+ * Guía del pedido: qué toca ahora y los pasos pendientes numerados, con dónde se hace cada uno.
+ * Abajo, plegado, cómo avanza cada prenda (el pedido solo sigue la compra).
+ */
 export function OrderNextStepCard({ nextStep }: { nextStep: OrderNextStep }) {
-  const { title, body, finding, steps } = nextStep;
+  const { title, finding, steps } = nextStep;
+  // Número de cada paso pendiente (los hechos llevan ✓ y no cuentan).
+  const numbers = steps.map((_, i) => steps.slice(0, i + 1).filter((step) => !step.done).length);
   return (
-    <section className="ord-next ord-panel" aria-label="Siguiente paso">
+    <section className="ord-next ord-panel" aria-label="Guía del pedido">
+      <p className="ord-next__eyebrow">
+        <Compass className="size-3.5" aria-hidden />
+        Guía del pedido
+      </p>
       <h2 className="ord-next__title">{title}</h2>
       <p
         className={cn(
@@ -38,37 +56,56 @@ export function OrderNextStepCard({ nextStep }: { nextStep: OrderNextStep }) {
       >
         {finding.text}
       </p>
-      <p className="ord-next__body">{body}</p>
 
       {steps.length > 0 ? (
-        <ul className="ord-steps" aria-label="Pasos de esta fase">
-          {steps.map((step) => (
-            <li key={step.label} className={cn("ord-step", step.done && "ord-step--done")}>
-              {step.done ? (
-                <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden />
-              ) : (
-                <Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              )}
-              <span className="ord-step__label">
-                {step.label}
-                {step.optional ? " (opcional)" : ""}
-                <span className="sr-only">{step.done ? ": hecho" : ": pendiente"}</span>
+        <ol className="ord-steps" aria-label="Pasos">
+          {steps.map((step, i) => {
+            return (
+              <li key={step.label} className={cn("ord-step", step.done && "ord-step--done")}>
+                <span className="ord-step__num" aria-hidden>
+                  {step.done ? <Check className="size-3.5" strokeWidth={3} /> : numbers[i]}
+                </span>
+                <span className="ord-step__label">
+                  {step.label}
+                  {step.optional ? " (opcional)" : ""}
+                  <span className="sr-only">{step.done ? ": hecho" : ": pendiente"}</span>
+                </span>
+                {!step.done && step.href ? (
+                  step.href.startsWith("#") ? (
+                    <a href={step.href} className="ord-step__go">
+                      {step.go ?? "Ir"}
+                    </a>
+                  ) : (
+                    <Link href={step.href} className="ord-step__go">
+                      {step.go ?? "Ir"}
+                    </Link>
+                  )
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+
+      <details className="ord-howto">
+        <summary>
+          ¿Cómo avanza cada prenda?
+          <ChevronDown className="ord-history__chev size-4" aria-hidden />
+        </summary>
+        <p className="ord-howto__intro">
+          El pedido solo sigue la compra. Cada prenda avanza por su cuenta:
+        </p>
+        <ol className="ord-howto__list">
+          {PRENDA_FLOW.map((stage) => (
+            <li key={stage.label} className="ord-howto__item">
+              <span className={cn("ord-flow__dot", stage.tone)} aria-hidden />
+              <span>
+                <strong>{stage.label}.</strong> {stage.text}
               </span>
-              {!step.done && step.href ? (
-                step.href.startsWith("#") ? (
-                  <a href={step.href} className="ord-step__go">
-                    {step.go ?? "Ir"}
-                  </a>
-                ) : (
-                  <Link href={step.href} className="ord-step__go">
-                    {step.go ?? "Ir"}
-                  </Link>
-                )
-              ) : null}
             </li>
           ))}
-        </ul>
-      ) : null}
+        </ol>
+      </details>
     </section>
   );
 }
@@ -105,26 +142,24 @@ export function OrderDetailsPanel({
   updatedAt,
   notes,
   events,
-  lines,
+  linesCount,
+  nextStep,
+  receipts,
   planned,
-  lots,
 }: {
   status: ClothingOrderStatus;
   updatedAt: string;
   notes?: string | null;
   events: ClothingSupplierOrderStatusEvent[];
-  lines: ClothingOrderLineWithProduct[];
+  linesCount: number;
+  nextStep: OrderNextStep;
+  receipts: ClothingOrderReceipt[];
   planned: ClothingPlannedDelivery[];
-  lots: ClothingInventoryLotWithDetails[];
 }) {
-  const receiving = summarizeOrderReceiving(lines);
+  const { flow } = nextStep;
   const plannedPending = planned.filter((row) => row.delivered_at === null).length;
   const plannedDelivered = planned.length - plannedPending;
-  const pendingLots = lots.filter((lot) => lot.status === "pending_storage").length;
-  const missingJersey = lots.filter((lot) =>
-    competitionNeedsJersey(lot.product, lot.jersey_number),
-  ).length;
-  const hasStock = status === "returned_from_serigraphy" || status === "closed";
+  const lastReceipt = receipts.find((receipt) => !receipt.is_backfill);
   const history = [...events].sort((a, b) => a.changed_at.localeCompare(b.changed_at));
 
   return (
@@ -133,15 +168,26 @@ export function OrderDetailsPanel({
       <dl className="ord-facts">
         <Fact
           label="Pedidas"
-          value={`${receiving.orderedUnits} uds · ${lines.length} ${lines.length === 1 ? "línea" : "líneas"}`}
+          value={`${flow.ordered} uds · ${linesCount} ${linesCount === 1 ? "línea" : "líneas"}`}
         />
         {status !== "draft" ? (
           <Fact
-            label="Recibidas"
-            value={`${receiving.receivedUnits} de ${receiving.orderedUnits}`}
-            tone={receiving.allComplete ? "ok" : undefined}
+            label="Han llegado"
+            value={`${flow.received} de ${flow.ordered}`}
+            tone={flow.missing === 0 ? "ok" : undefined}
           />
         ) : null}
+        {receipts.length > 0 ? (
+          <Fact
+            label="Llegadas"
+            value={
+              lastReceipt
+                ? `${receipts.length} · última ${formatDateTime(lastReceipt.received_at)}`
+                : String(receipts.length)
+            }
+          />
+        ) : null}
+        {flow.toStore > 0 ? <Fact label="Por ubicar" value={`${flow.toStore} uds`} tone="warn" /> : null}
         {planned.length > 0 ? (
           <Fact
             label="Entregas previstas"
@@ -151,16 +197,6 @@ export function OrderDetailsPanel({
                 : `${plannedPending} asignadas`
             }
           />
-        ) : null}
-        {hasStock ? (
-          <Fact
-            label="Almacén"
-            value={pendingLots > 0 ? `${pendingLots} por ubicar` : "Todo ubicado"}
-            tone={pendingLots > 0 ? "warn" : "ok"}
-          />
-        ) : null}
-        {hasStock && missingJersey > 0 ? (
-          <Fact label="Dorsales" value={`${missingJersey} por numerar`} tone="warn" />
         ) : null}
         <Fact label="Actualizado" value={formatDateTime(updatedAt)} />
         {status !== "draft" && notes ? <Fact label="Notas" value={notes} block /> : null}
@@ -175,7 +211,7 @@ export function OrderDetailsPanel({
           <ol className="ord-history__list">
             {history.map((event) => (
               <li key={`${event.status}-${event.changed_at}`} className="ord-history__item">
-                <span>{ORDER_STATUS_LABELS[event.status]}</span>
+                <span>{ORDER_HISTORY_LABELS[event.status] ?? event.status}</span>
                 <time dateTime={event.changed_at}>{formatDateTime(event.changed_at)}</time>
               </li>
             ))}

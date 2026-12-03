@@ -1,10 +1,13 @@
 import { notFound } from "next/navigation";
 
+import { OrderFlowBar } from "@/components/clothing/OrderFlowBar";
 import { OrderForm } from "@/components/clothing/OrderForm";
 import { OrderJourney } from "@/components/clothing/OrderJourney";
 import { OrderLinesPanel } from "@/components/clothing/OrderLinesPanel";
 import { OrderPlannedDeliveriesPanel } from "@/components/clothing/OrderPlannedDeliveriesPanel";
 import { OrderDetailsPanel, OrderNextStepCard } from "@/components/clothing/OrderRail";
+import { OrderReceiptSheet } from "@/components/clothing/OrderReceiptSheet";
+import { OrderReceiptsPanel } from "@/components/clothing/OrderReceiptsPanel";
 import { OrderStatusActions } from "@/components/clothing/OrderStatusActions";
 import { OrderStatusBadge } from "@/components/clothing/OrderStatusBadge";
 import { OrderStockPanel } from "@/components/clothing/OrderStockPanel";
@@ -12,9 +15,11 @@ import { OrderTabs, type OrderTab } from "@/components/clothing/OrderTabs";
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { RuntimePage } from "@/components/shared/RuntimePage";
 import { requireClothingReadAccess } from "@/lib/clothing/auth";
+import { canReceive } from "@/lib/clothing/constants";
 import { buildOrderNextStep } from "@/lib/clothing/orderNextStep";
 import { getClothingDb } from "@/lib/clothing/repository/client";
 import { listPlannedByOrder } from "@/lib/clothing/repository/plannedDeliveries";
+import { listReceiptsByOrder } from "@/lib/clothing/repository/receipts";
 import {
   enrichInventory,
   getOrderById,
@@ -29,37 +34,60 @@ async function ClothingOrderDetailContent({
 }) {
   await requireClothingReadAccess();
   const { id } = await params;
-  const [order, allLots, products, players, planned] = await Promise.all([
+  const db = await getClothingDb();
+  const [order, allLots, products, players, planned, receipts] = await Promise.all([
     getOrderById(id),
     enrichInventory(),
     getProductsSnapshot(),
     getRosterSnapshot(),
-    getClothingDb().then((db) => listPlannedByOrder(db, id)),
+    listPlannedByOrder(db, id),
+    listReceiptsByOrder(db, id),
   ]);
   if (!order) notFound();
 
   const isDraft = order.status === "draft";
+  const receivingClosed = order.receiving_closed_at !== null;
   const orderLots = allLots.filter((lot) => lot.source_order_id === order.id);
-  const receivingEditable = order.status === "ordered" || order.status === "received";
   const plannedPending = planned.filter((row) => row.delivered_at === null).length;
   const nextStep = buildOrderNextStep({
     orderId: order.id,
     status: order.status,
     lines: order.lines,
+    receipts,
     lots: orderLots,
-    plannedCount: planned.length,
+    plannedPending,
+    receivingClosed,
   });
+  const canRegister = canReceive(order.status) && !receivingClosed;
 
   const tabs: OrderTab[] = [
     {
       id: "lineas",
       label: "Líneas",
       count: order.lines.length,
-      content: <OrderLinesPanel lines={order.lines} editable={receivingEditable} />,
+      content: (
+        <OrderLinesPanel
+          orderId={order.id}
+          lines={order.lines}
+          unstocked={nextStep.flow.unstocked}
+        />
+      ),
     },
-  ];
-  if (order.status !== "closed" || planned.length > 0) {
-    tabs.push({
+    {
+      id: "llegadas",
+      label: "Llegadas",
+      count: receipts.length,
+      content: (
+        <OrderReceiptsPanel orderId={order.id} receipts={receipts} lines={order.lines} lots={orderLots} />
+      ),
+    },
+    {
+      id: "stock",
+      label: "Stock",
+      count: orderLots.reduce((total, lot) => total + lot.quantity, 0),
+      content: <OrderStockPanel orderId={order.id} lots={orderLots} />,
+    },
+    {
       id: "entregas-previstas",
       label: "Entregas previstas",
       count: plannedPending,
@@ -69,23 +97,13 @@ async function ClothingOrderDetailContent({
           lines={order.lines}
           planned={planned}
           players={players}
-          editable={order.status !== "closed"}
+          editable
         />
       ),
-    });
-  }
-  if (orderLots.length > 0 || order.status === "returned_from_serigraphy") {
-    tabs.push({
-      id: "stock",
-      label: "Stock",
-      count: orderLots.length,
-      content: <OrderStockPanel orderId={order.id} lots={orderLots} />,
-    });
-  }
-  const defaultTab =
-    order.status === "returned_from_serigraphy" || order.status === "closed"
-      ? "stock"
-      : "lineas";
+    },
+  ];
+  // Mientras se recibe, lo primero son las líneas; con todo recibido, el stock.
+  const defaultTab = order.status === "received" && orderLots.length > 0 ? "stock" : "lineas";
 
   return (
     <DashboardPage
@@ -100,19 +118,23 @@ async function ClothingOrderDetailContent({
       }
       className="ord-page"
     >
-      <section className="ord-bar ord-panel" aria-label="Estado y acciones del pedido">
-        <OrderJourney status={order.status} events={order.status_events} />
-        <div className="ord-bar__actions">
-          <OrderStatusActions
-            orderId={order.id}
-            reference={order.reference}
-            status={order.status}
-            missingUnits={nextStep.missingUnits}
-            missingSizes={nextStep.missingSizes}
-            stockBlocker={nextStep.stockBlocker}
-            leadAction={nextStep.leadAction}
-          />
+      <section className="ord-hero ord-panel" aria-label="Estado y acciones del pedido">
+        <div className="ord-hero__top">
+          <OrderJourney status={order.status} events={order.status_events} />
+          <div className="ord-hero__actions">
+            <OrderStatusActions
+              orderId={order.id}
+              reference={order.reference}
+              status={order.status}
+              primary={nextStep.primary}
+              receivingClosed={receivingClosed}
+              hasReceipts={receipts.length > 0}
+              missingUnits={nextStep.flow.missing}
+              unstockedUnits={nextStep.flow.unstocked}
+            />
+          </div>
         </div>
+        {isDraft ? null : <OrderFlowBar orderId={order.id} flow={nextStep.flow} />}
       </section>
 
       <div className="ord-rail">
@@ -122,9 +144,10 @@ async function ClothingOrderDetailContent({
           updatedAt={order.updated_at}
           notes={order.notes}
           events={order.status_events}
-          lines={order.lines}
+          linesCount={order.lines.length}
+          nextStep={nextStep}
+          receipts={receipts}
           planned={planned}
-          lots={orderLots}
         />
       </div>
 
@@ -137,6 +160,8 @@ async function ClothingOrderDetailContent({
           <OrderTabs key={order.status} tabs={tabs} defaultTab={defaultTab} />
         )}
       </div>
+
+      {canRegister ? <OrderReceiptSheet orderId={order.id} lines={order.lines} /> : null}
     </DashboardPage>
   );
 }

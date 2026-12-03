@@ -4,9 +4,8 @@ import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
-import { Button } from "@/components/club/Button";
-import { OrderLineReceivedEditor } from "@/components/clothing/OrderLineReceivedEditor";
-import { updateOrderLineReceived } from "@/lib/actions/clothing/orders";
+import { ConfirmDialog } from "@/components/club/ConfirmDialog";
+import { stockOrderBackfillAction } from "@/lib/actions/clothing/orders";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import {
   summarizeOrderReceiving,
@@ -20,8 +19,8 @@ import { cn } from "@/lib/utils";
 type Filter = "all" | "short" | "done";
 
 function stateLabel(state: LineReceivingState, missing: number, excess: number): string {
-  if (state === "complete") return "Completo";
-  if (state === "excess") return `Exceso +${excess}`;
+  if (state === "complete") return "Completa";
+  if (state === "excess") return `Llegaron ${excess} de más`;
   if (state === "short") return `Faltan ${missing}`;
   return "Sin recibir";
 }
@@ -34,103 +33,90 @@ function chipStateClass(state: LineReceivingState): string {
 }
 
 function groupMeta(group: ReceivingProductGroup): string {
-  const sizes = `${group.completeSizes}/${group.totalSizes} tallas`;
-  if (group.missingUnits > 0) return `Faltan ${group.missingUnits} uds · ${sizes}`;
-  if (group.excessUnits > 0) return `Exceso ${group.excessUnits} uds · ${sizes}`;
-  return `${group.receivedUnits} uds · ${sizes}`;
+  if (group.missingUnits > 0) {
+    return `${group.receivedUnits} de ${group.orderedUnits} · faltan ${group.missingUnits}`;
+  }
+  if (group.excessUnits > 0) {
+    return `${group.receivedUnits} de ${group.orderedUnits} · ${group.excessUnits} de más`;
+  }
+  return `${group.receivedUnits} de ${group.orderedUnits}`;
 }
 
 /**
- * Líneas del pedido por prenda: una fila por prenda con sus tallas (recibidas / pedidas). Mientras
- * el pedido está enviado o recibido, las tallas se anotan aquí mismo.
+ * Lo pedido y lo llegado, por prenda y talla (solo lectura). Lo que llega se anota con
+ * «Registrar llegada», que mete las unidades en stock al momento.
  */
 export function OrderLinesPanel({
+  orderId,
   lines,
-  editable,
+  unstocked = 0,
 }: {
+  orderId: string;
   lines: ClothingOrderLineWithProduct[];
-  editable: boolean;
+  /** Unidades anotadas con el sistema anterior que aún no están en stock. */
+  unstocked?: number;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [filter, setFilter] = useState<Filter>("all");
+  const [confirmBackfill, setConfirmBackfill] = useState(false);
   const summary = summarizeOrderReceiving(lines);
 
   const counts = useMemo(
     () => ({
       all: summary.groups.length,
-      short: summary.groups.filter((g) => !g.allComplete).length,
-      done: summary.groups.filter((g) => g.allComplete).length,
+      short: summary.groups.filter((g) => g.missingUnits > 0).length,
+      done: summary.groups.filter((g) => g.missingUnits === 0).length,
     }),
     [summary.groups],
   );
   const groups = summary.groups.filter((g) =>
-    filter === "all" ? true : filter === "short" ? !g.allComplete : g.allComplete,
+    filter === "all" ? true : filter === "short" ? g.missingUnits > 0 : g.missingUnits === 0,
   );
 
-  async function applyReceived(targets: ClothingOrderLineWithProduct[]) {
-    const updates = targets.filter((line) => line.quantity_received !== line.quantity_ordered);
-    if (updates.length === 0) {
-      appToast.success("Ya estaba al día");
-      return;
-    }
-    for (const line of updates) {
-      const result = await updateOrderLineReceived({
-        line_id: line.id,
-        quantity_received: line.quantity_ordered,
-      });
+  function runBackfill() {
+    startTransition(async () => {
+      const result = await stockOrderBackfillAction({ order_id: orderId });
       if (!result.ok) {
         appToast.error(result.error);
-        router.refresh();
         return;
       }
-    }
-    appToast.success(updates.length === 1 ? "Prenda marcada como completa" : "Pedido marcado como recibido");
-    router.refresh();
+      appToast.success(`${unstocked} unidades pasadas al stock`);
+      setConfirmBackfill(false);
+      router.refresh();
+    });
   }
 
   if (lines.length === 0) {
-    return <p className="text-sm text-muted-foreground">Este pedido no tiene líneas.</p>;
+    return <p className="ord-empty">Este pedido no tiene líneas.</p>;
   }
 
-  const received = summary.receivedUnits;
-  const ordered = summary.orderedUnits;
-  const pct = ordered > 0 ? Math.min(100, Math.round((received / ordered) * 100)) : 0;
   const showFilters = summary.groups.length > 4;
 
   return (
     <div className="ord-lines">
-      <div className="ord-lines__bar">
-        <div className="ord-lines__progress">
-          <p className="ord-lines__figure">
-            <strong className="ropa-digit">{received}</strong> de {ordered} uds recibidas
-            {summary.missingUnits > 0 ? (
-              <span className="ord-lines__missing"> · faltan {summary.missingUnits}</span>
-            ) : (
-              <span className="ord-lines__ok"> · recepción completa</span>
-            )}
-          </p>
-          <div
-            className={cn("ord-meter", summary.allComplete && "ord-meter--complete")}
-            role="img"
-            aria-label={`${received} de ${ordered} unidades recibidas`}
-          >
-            <span style={{ width: `${pct}%` }} />
+      {unstocked > 0 ? (
+        <div className="ord-callout" role="status">
+          <div className="min-w-0">
+            <p className="ord-callout__title">
+              {unstocked} {unstocked === 1 ? "unidad anotada" : "unidades anotadas"} sin pasar al stock
+            </p>
+            <p className="ord-callout__body">
+              Se anotaron como recibidas antes de que existieran las llegadas. Si ya las cargaste a
+              mano en el almacén, déjalas así. Si no, pásalas al stock para poder enviarlas a
+              serigrafía, ubicarlas y entregarlas.
+            </p>
           </div>
-        </div>
-        {editable && !summary.allComplete ? (
-          <Button
+          <button
             type="button"
-            variant="secondary"
-            size="sm"
+            className="btn-secondary inline-flex min-h-11 shrink-0 items-center md:min-h-9"
             disabled={pending}
-            className="min-h-11 md:min-h-9"
-            onClick={() => startTransition(() => applyReceived(lines))}
+            onClick={() => setConfirmBackfill(true)}
           >
-            Marcar todo recibido
-          </Button>
-        ) : null}
-      </div>
+            Pasar al stock
+          </button>
+        </div>
+      ) : null}
 
       {showFilters ? (
         <div className="ord-chips" role="group" aria-label="Filtrar prendas">
@@ -156,7 +142,7 @@ export function OrderLinesPanel({
 
       {groups.length === 0 ? (
         <p className="ord-empty">
-          {filter === "short" ? "No queda ninguna prenda con faltantes." : "Ninguna prenda completa todavía."}
+          {filter === "short" ? "No falta nada por llegar." : "Ninguna prenda completa todavía."}
         </p>
       ) : (
         <ul className="ord-rows">
@@ -164,41 +150,27 @@ export function OrderLinesPanel({
             <li key={group.productId} className="ord-row">
               <div className="ord-row__name">
                 <h3>{group.productLabel}</h3>
-                <p className={cn(group.allComplete && "text-success")}>{groupMeta(group)}</p>
+                <p className={cn(group.missingUnits === 0 && "text-success")}>{groupMeta(group)}</p>
               </div>
               <ul className="ord-row__sizes" aria-label={`Tallas de ${group.productLabel}`}>
-                {group.lines.map(({ line, state, missing, excess }) => {
+                {group.lines.map(({ line, state, missing: lineMissing, excess }) => {
                   const sizeLabel = formatClothingSize(line.size);
                   return (
                     <li
                       key={line.id}
                       className={cn("ropa-verify-chip", chipStateClass(state))}
-                      title={`${sizeLabel}: ${stateLabel(state, missing, excess)}`}
+                      title={`${sizeLabel}: ${stateLabel(state, lineMissing, excess)}`}
                     >
                       <span className="ropa-verify-chip__size">{sizeLabel}</span>
-                      {editable ? (
-                        <OrderLineReceivedEditor line={line} layout="chip" />
-                      ) : (
-                        <span className="ropa-digit ropa-digit--sm">{line.quantity_received}</span>
-                      )}
+                      <span className="ropa-digit ropa-digit--sm">{line.quantity_received}</span>
                       <span className="ropa-verify-chip__denom">/{line.quantity_ordered}</span>
+                      <span className="sr-only">{stateLabel(state, lineMissing, excess)}</span>
                     </li>
                   );
                 })}
               </ul>
               <div className="ord-row__action">
-                {editable && !group.allComplete ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={pending}
-                    className="min-h-11 md:min-h-8"
-                    onClick={() => startTransition(() => applyReceived(group.lines.map((v) => v.line)))}
-                  >
-                    Completar
-                  </Button>
-                ) : group.allComplete ? (
+                {group.missingUnits === 0 ? (
                   <span className="ord-row__done">
                     <Check className="size-3.5" aria-hidden />
                     Completa
@@ -209,6 +181,18 @@ export function OrderLinesPanel({
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={confirmBackfill}
+        onClose={() => {
+          if (!pending) setConfirmBackfill(false);
+        }}
+        title="Pasar al stock lo anotado"
+        description={`Se crearán ${unstocked} unidades nuevas en stock, pendientes de ubicar. Si estas prendas ya están cargadas a mano en el almacén, no lo hagas: se duplicarían. Las que pasan por serigrafía quedarán «sin personalizar». Se puede deshacer desde «Llegadas».`}
+        confirmLabel="Pasar al stock"
+        pending={pending}
+        onConfirm={runBackfill}
+      />
     </div>
   );
 }

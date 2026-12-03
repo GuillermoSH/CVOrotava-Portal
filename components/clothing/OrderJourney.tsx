@@ -10,7 +10,7 @@ function shortDate(iso: string) {
 
 /** Última fecha en que el pedido entró en cada estado. */
 function latestDates(events: readonly ClothingSupplierOrderStatusEvent[]) {
-  const map = new Map<ClothingOrderStatus, string>();
+  const map = new Map<string, string>();
   for (const event of events) {
     const prev = map.get(event.status);
     if (!prev || event.changed_at > prev) map.set(event.status, event.changed_at);
@@ -19,8 +19,9 @@ function latestDates(events: readonly ClothingSupplierOrderStatusEvent[]) {
 }
 
 /**
- * Seguimiento del pedido, como el de un envío: una línea con sus seis estados y la fecha de cada
- * uno ya alcanzado. En móvil se reduce a «Paso 2 de 6» con una barra segmentada.
+ * Seguimiento de la compra, como el de un envío: borrador, enviado, recibiendo y recibido, con la
+ * fecha de cada estado alcanzado. En móvil se reduce a «Paso 2 de 4» con una barra segmentada.
+ * La serigrafía y la entrega no están aquí: van por prenda (ver `OrderFlowBar`).
  */
 export function OrderJourney({
   status,

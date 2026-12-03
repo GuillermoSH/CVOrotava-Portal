@@ -172,6 +172,7 @@ export const createProductSchema = z.object({
   color: z.enum(CLOTHING_COLORS),
   season: z.string().min(4).max(20),
   is_shop_item: z.boolean().optional().default(false),
+  needs_serigraphy: z.boolean().optional(),
   notes: z.string().max(500).optional(),
 });
 
@@ -180,9 +181,41 @@ export const updateProductSchema = createProductSchema.extend({
   is_active: z.boolean().optional(),
 });
 
-export const updateOrderLineReceivedSchema = z.object({
+const lineQuantitySchema = z.object({
   line_id: z.string().uuid(),
-  quantity_received: z.coerce.number().int().min(0).max(9999),
+  quantity: z.coerce.number().int().min(1).max(9999),
+});
+
+/** Una llegada del pedido: lo que ha llegado de cada línea. */
+export const registerReceiptSchema = z.object({
+  order_id: z.string().uuid(),
+  lines: z.array(lineQuantitySchema).min(1, "Indica al menos una prenda que haya llegado"),
+  notes: z.string().max(300).optional(),
+});
+
+export const orderIdSchema = z.object({ order_id: z.string().uuid() });
+
+export const receiptIdSchema = z.object({ receipt_id: z.string().uuid() });
+
+export const setReceivingClosedSchema = z.object({
+  order_id: z.string().uuid(),
+  closed: z.boolean(),
+});
+
+const lotQuantitySchema = z.object({
+  lot_id: z.string().uuid(),
+  quantity: z.coerce.number().int().min(1).max(9999),
+});
+
+export const sendToSerigraphySchema = z.object({
+  items: z.array(lotQuantitySchema).min(1, "Elige al menos una prenda para enviar"),
+  notes: z.string().max(300).optional(),
+});
+
+/** Vuelta de serigrafía: todo el envío (sin `items`) o solo parte. */
+export const returnSerigraphySchema = z.object({
+  batch_id: z.string().uuid(),
+  items: z.array(lotQuantitySchema).min(1).optional(),
 });
 
 export const updateLocationSchema = createLocationSchema.extend({

@@ -1,25 +1,19 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { Input } from "@/components/club/Input";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
-import { OrderListView } from "@/components/clothing/OrderListView";
 import {
-  OrdersViewToggle,
-  useClothingOrdersView,
-} from "@/components/clothing/OrdersViewToggle";
+  matchesOrderFilter,
+  OrderListView,
+  type OrderListFilter,
+} from "@/components/clothing/OrderListView";
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { orderMatchesQuery } from "@/lib/clothing/formatOrderLines";
 import { appRoutes } from "@/lib/constants";
-import type { ClothingOrderStatus, ClothingOrderWithLines } from "@/lib/types/db";
-
-const OrderKanbanBoard = dynamic(
-  () => import("@/components/clothing/OrderKanbanBoard").then((m) => m.OrderKanbanBoard),
-  { ssr: false, loading: () => null },
-);
+import type { ClothingOrderWithLines } from "@/lib/types/db";
 
 export function OrdersPageClient({
   orders,
@@ -28,20 +22,26 @@ export function OrdersPageClient({
   orders: ClothingOrderWithLines[];
   initialQuery?: string;
 }) {
-  const [view, setView] = useClothingOrdersView("list");
-  const [statusFilter, setStatusFilter] = useState<ClothingOrderStatus | "all" | "open">("open");
+  const [filter, setFilter] = useState<OrderListFilter>("open");
   const [query, setQuery] = useState(initialQuery);
 
   const searchedOrders = useMemo(
     () => orders.filter((order) => orderMatchesQuery(order, query)),
     [orders, query],
   );
+  const counts = useMemo<Record<OrderListFilter, number>>(
+    () => ({
+      open: searchedOrders.filter((order) => matchesOrderFilter(order, "open")).length,
+      received: searchedOrders.filter((order) => matchesOrderFilter(order, "received")).length,
+      all: searchedOrders.length,
+    }),
+    [searchedOrders],
+  );
 
   return (
     <DashboardPage
       actions={
         <div className="clothing-toolbar hidden md:flex">
-          <OrdersViewToggle view={view} onChange={setView} />
           <Link href={appRoutes.clothing.newOrder} className="btn-primary">
             Nuevo pedido
           </Link>
@@ -59,16 +59,13 @@ export function OrdersPageClient({
         />
       </div>
 
-      {view === "kanban" ? (
-        <OrderKanbanBoard orders={searchedOrders} />
-      ) : (
-        <OrderListView
-          orders={searchedOrders}
-          statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
-          query={query}
-        />
-      )}
+      <OrderListView
+        orders={searchedOrders}
+        filter={filter}
+        onFilterChange={setFilter}
+        counts={counts}
+        query={query}
+      />
 
       <ClothingStickyActionBar
         actions={[{ type: "link", label: "Nuevo pedido", href: appRoutes.clothing.newOrder }]}

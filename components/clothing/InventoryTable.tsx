@@ -12,7 +12,11 @@ import {
 } from "@/components/club/Table";
 import { TableActionsCell, TableTextAction } from "@/components/club/TableActions";
 import { TableRowInteractive } from "@/components/club/TableRowInteractive";
-import { InventorySourceBadge, InventoryStatusBadge } from "@/components/clothing/ClothingInventoryCard";
+import {
+  InventorySourceBadge,
+  InventoryStatusBadge,
+  LotStageBadge,
+} from "@/components/clothing/ClothingInventoryCard";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
 import type { ClothingInventoryLotWithDetails } from "@/lib/types/db";
@@ -53,7 +57,10 @@ export function InventoryTable({
                 </TableCell>
                 <TableCell className="text-end tabular-nums">{lot.quantity}</TableCell>
                 <TableCell>
-                  <InventorySourceBadge sourceType={lot.source_type} />
+                  <span className="inline-flex flex-wrap gap-1">
+                    <InventorySourceBadge sourceType={lot.source_type} />
+                    <LotStageBadge stage={lot.stage} />
+                  </span>
                 </TableCell>
                 <TableCell>
                   <InventoryStatusBadge status={lot.status} />

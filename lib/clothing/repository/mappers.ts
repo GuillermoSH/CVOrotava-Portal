@@ -1,7 +1,10 @@
 import type {
   ClothingInventoryLot,
   ClothingInventorySourceType,
+  ClothingLotStage,
+  ClothingOrderReceipt,
   ClothingOrderStatus,
+  ClothingSerigraphyBatch,
   ClothingStockMovement,
   ClothingStockMovementKind,
   ClothingProduct,
@@ -24,6 +27,7 @@ type ProductRow = {
   season: string;
   is_active: boolean;
   is_shop_item: boolean;
+  needs_serigraphy?: boolean | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -35,6 +39,7 @@ type OrderRow = {
   supplier_name: string;
   season: string;
   status: string;
+  receiving_closed_at?: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -75,6 +80,9 @@ type LotRow = {
   notes: string | null;
   returned_from_serigraphy_at: string | null;
   jersey_number: number | null;
+  stage?: string | null;
+  source_receipt_id?: string | null;
+  serigraphy_batch_id?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -89,6 +97,7 @@ export function mapProduct(row: ProductRow): ClothingProduct {
     season: row.season,
     is_active: row.is_active,
     is_shop_item: row.is_shop_item ?? false,
+    needs_serigraphy: row.needs_serigraphy ?? false,
     notes: row.notes,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -102,6 +111,7 @@ export function mapOrder(row: OrderRow): ClothingSupplierOrder {
     supplier_name: row.supplier_name,
     season: row.season,
     status: row.status as ClothingOrderStatus,
+    receiving_closed_at: row.receiving_closed_at ?? null,
     notes: row.notes,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -132,7 +142,7 @@ export function mapOrderStatusEvent(row: OrderStatusEventRow): ClothingSupplierO
   return {
     id: row.id,
     order_id: row.order_id,
-    status: row.status as ClothingOrderStatus,
+    status: row.status as ClothingSupplierOrderStatusEvent["status"],
     changed_at: row.changed_at,
     changed_by: row.changed_by,
   };
@@ -166,8 +176,54 @@ export function mapLot(row: LotRow): ClothingInventoryLot {
     notes: row.notes,
     returned_from_serigraphy_at: row.returned_from_serigraphy_at,
     jersey_number: row.jersey_number ?? null,
+    stage: (row.stage ?? "ready") as ClothingLotStage,
+    source_receipt_id: row.source_receipt_id ?? null,
+    serigraphy_batch_id: row.serigraphy_batch_id ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,
+  };
+}
+
+type ReceiptRow = {
+  id: string;
+  order_id: string;
+  received_at: string;
+  notes: string | null;
+  is_backfill: boolean;
+  clothing_supplier_order_receipt_lines?: { line_id: string; quantity: number }[] | null;
+};
+
+export function mapReceipt(row: ReceiptRow): ClothingOrderReceipt {
+  return {
+    id: row.id,
+    order_id: row.order_id,
+    received_at: row.received_at,
+    notes: row.notes,
+    is_backfill: row.is_backfill,
+    lines: (row.clothing_supplier_order_receipt_lines ?? []).map((line) => ({
+      line_id: line.line_id,
+      quantity: line.quantity,
+    })),
+  };
+}
+
+type SerigraphyBatchRow = {
+  id: string;
+  reference: string;
+  status: string;
+  sent_at: string;
+  returned_at: string | null;
+  notes: string | null;
+};
+
+export function mapSerigraphyBatch(row: SerigraphyBatchRow): ClothingSerigraphyBatch {
+  return {
+    id: row.id,
+    reference: row.reference,
+    status: row.status as ClothingSerigraphyBatch["status"],
+    sent_at: row.sent_at,
+    returned_at: row.returned_at,
+    notes: row.notes,
   };
 }
 

@@ -2,7 +2,11 @@ import { MapPin } from "lucide-react";
 
 import { Badge } from "@/components/club/Badge";
 import { Button } from "@/components/club/Button";
-import { INVENTORY_SOURCE_LABELS, INVENTORY_STATUS_LABELS } from "@/lib/clothing/constants";
+import {
+  INVENTORY_SOURCE_LABELS,
+  INVENTORY_STATUS_LABELS,
+  LOT_STAGE_SHORT_LABELS,
+} from "@/lib/clothing/constants";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
 import type { ClothingInventoryLotWithDetails, ClothingInventoryStatus } from "@/lib/types/db";
@@ -15,6 +19,16 @@ export function InventorySourceBadge({
   return (
     <Badge variant={sourceType === "manual" ? "outline" : "secondary"} className="text-[11px]">
       {INVENTORY_SOURCE_LABELS[sourceType]}
+    </Badge>
+  );
+}
+
+/** Solo si el lote no está listo: «Sin personalizar» (pendiente de serigrafía) no se puede entregar. */
+export function LotStageBadge({ stage }: { stage: ClothingInventoryLotWithDetails["stage"] }) {
+  if (stage === "ready") return null;
+  return (
+    <Badge variant="warning" className="text-[11px]">
+      {LOT_STAGE_SHORT_LABELS[stage]}
     </Badge>
   );
 }
@@ -46,6 +60,7 @@ export function ClothingInventoryCard({
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <LotStageBadge stage={lot.stage} />
         <InventorySourceBadge sourceType={lot.source_type} />
         <Badge variant="secondary" className="text-[11px]">
           Talla {formatClothingSize(lot.size)}

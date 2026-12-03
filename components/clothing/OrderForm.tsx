@@ -7,6 +7,8 @@ import { useMemo, useState, useTransition } from "react";
 
 import { Button } from "@/components/club/Button";
 import { FormInput, FormTextarea } from "@/components/club/forms";
+import { Input } from "@/components/club/Input";
+import { Label } from "@/components/club/Label";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
 import {
   PlannedDeliveriesEditor,
@@ -229,29 +231,42 @@ export function OrderForm({
             </Button>
           </div>
 
-          <div className="divide-y divide-[var(--club-border)]">
+          <div className="ord-edit" role="table" aria-label="Líneas del pedido">
+            <div className="ord-edit__head" role="row">
+              <span role="columnheader">Prenda</span>
+              <span role="columnheader">Talla</span>
+              <span role="columnheader">Cantidad</span>
+              <span role="columnheader">
+                <span className="sr-only">Quitar</span>
+              </span>
+            </div>
             {lines.map((line, index) => (
-              <div
-                key={index}
-                className="grid gap-4 py-5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_7rem_7rem_auto] sm:items-end sm:gap-3"
-              >
-                <ProductPicker
-                  products={products}
-                  value={line.productId}
-                  onChange={(productId) => updateLine(index, { productId })}
-                  id={`product-${index}`}
-                />
-                <div className="grid grid-cols-2 gap-3 sm:contents">
+              <div key={index} className="ord-edit__row" role="row">
+                <div className="ord-edit__product" role="cell">
+                  <ProductPicker
+                    products={products}
+                    value={line.productId}
+                    onChange={(productId) => updateLine(index, { productId })}
+                    id={`product-${index}`}
+                    labelClassName="sm:sr-only"
+                  />
+                </div>
+                <div className="ord-edit__size" role="cell">
                   <SizePicker
                     value={line.size}
                     onChange={(size) => updateLine(index, { size })}
                     id={`size-${index}`}
+                    labelClassName="sm:sr-only"
                   />
-                  <FormInput
-                    label="Cantidad"
-                    name={`qty-${index}`}
+                </div>
+                <div className="ord-edit__qty flex flex-col gap-1.5" role="cell">
+                  <Label htmlFor={`qty-${index}`} required className="sm:sr-only">
+                    Cantidad
+                  </Label>
+                  <Input
                     id={`qty-${index}`}
-                    className="min-h-11"
+                    name={`qty-${index}`}
+                    className="min-h-11 tabular-nums"
                     type="number"
                     min={1}
                     inputMode="numeric"
@@ -260,18 +275,18 @@ export function OrderForm({
                     required
                   />
                 </div>
-                <div className="flex items-end justify-end sm:justify-start">
+                <div className="ord-edit__remove" role="cell">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="min-h-11 text-muted-foreground hover:text-destructive"
+                    className="min-h-11 min-w-11 px-0 text-muted-foreground hover:text-destructive"
                     onClick={() => removeLine(index)}
                     disabled={lines.length <= 1}
                     aria-label={`Quitar línea ${index + 1}`}
+                    title="Quitar línea"
                   >
-                    <Trash2 className="size-4 sm:mr-1.5" aria-hidden />
-                    <span className="hidden sm:inline">Quitar</span>
+                    <Trash2 className="size-4" aria-hidden />
                   </Button>
                 </div>
               </div>

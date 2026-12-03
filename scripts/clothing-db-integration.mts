@@ -31,9 +31,10 @@ import {
   createSupplierOrder,
   deleteOrdersByIds,
   listOrdersWithLines,
-  updateOrderLineReceived,
   updateOrderStatus,
 } from "../lib/clothing/repository/orders";
+import { registerOrderReceipt } from "../lib/clothing/repository/receipts";
+import { returnSerigraphyLots, sendLotsToSerigraphy } from "../lib/clothing/repository/serigraphy";
 import {
   createProduct,
   deleteProductsByIds,
@@ -201,6 +202,7 @@ type CleanupIds = {
   productIds: string[];
   playerIds: string[];
   teamIds: string[];
+  batchIds: string[];
 };
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -213,6 +215,12 @@ async function cleanup(db: ReturnType<typeof createServiceRoleClient>, ids: Clea
       await db.from("clothing_stock_movements").delete().in("product_id", ids.productIds);
     }
     await deleteLotsByIds(db, ids.lotIds);
+    if (ids.orderIds.length > 0) {
+      await db.from("clothing_inventory_lots").delete().in("source_order_id", ids.orderIds);
+    }
+    if (ids.batchIds.length > 0) {
+      await db.from("clothing_serigraphy_batches").delete().in("id", ids.batchIds);
+    }
     await deleteOrdersByIds(db, ids.orderIds);
     if (ids.playerIds.length > 0) {
       await db.from("players").delete().in("id", ids.playerIds);
@@ -239,6 +247,7 @@ async function main() {
     productIds: [],
     playerIds: [],
     teamIds: [],
+    batchIds: [],
   };
 
   try {
@@ -256,6 +265,7 @@ async function main() {
       color: "blanco",
       season: SEASON,
       notes: "Integration test product",
+      needs_serigraphy: true,
     });
     ids.productIds.push(product.id);
 
@@ -351,20 +361,64 @@ async function main() {
     assert(order.status === "draft", "new order should be draft");
 
     await updateOrderStatus(db, order.id, "ordered");
-    await updateOrderStatus(db, order.id, "received");
-    await updateOrderLineReceived(db, lines[0]!.id, 10);
-    await updateOrderStatus(db, order.id, "at_serigraphy");
-    await updateOrderStatus(db, order.id, "returned_from_serigraphy");
 
-    const lotsAfterOrder = await listInventoryLots(db);
-    const orderLots = lotsAfterOrder.filter(
-      (lot) => lot.source_order_id === order.id && !ids.lotIds.includes(lot.id),
+    console.log("→ Partial receipts (4 + 6 of 10)…");
+    await registerOrderReceipt(db, { order_id: order.id, lines: [{ line_id: lines[0]!.id, quantity: 4 }] });
+    let snapshot = (await listOrdersWithLines(db)).orders.find((o) => o.id === order.id);
+    assert(snapshot?.status === "partially_received", "first partial receipt → partially_received");
+
+    const orderLotsOf = async () =>
+      (await listInventoryLots(db!)).filter((lot) => lot.source_order_id === order.id);
+    let orderLots = await orderLotsOf();
+    assert(orderLots.length === 1 && orderLots[0]!.quantity === 4, "receipt should stock 4 units at once");
+    assert(orderLots[0]!.stage === "blank", "a serigraphy product arrives blank");
+
+    await registerOrderReceipt(db, { order_id: order.id, lines: [{ line_id: lines[0]!.id, quantity: 6 }] });
+    snapshot = (await listOrdersWithLines(db)).orders.find((o) => o.id === order.id);
+    assert(snapshot?.status === "received", "all units received → received");
+
+    console.log("→ Blank stock cannot be delivered…");
+    orderLots = await orderLotsOf();
+    let blocked = false;
+    try {
+      await applyStockOut(db, {
+        lotId: orderLots[0]!.id,
+        quantity: 1,
+        kind: "delivery",
+        player_id: player.id,
+        recipient_name: player.full_name,
+      });
+    } catch {
+      blocked = true;
+    }
+    assert(blocked, "delivering a blank (not yet printed) unit must fail");
+
+    console.log("→ Serigraphy batch (send 6, return 2 then the rest)…");
+    const [lotA, lotB] = [...orderLots].sort((x, y) => x.quantity - y.quantity);
+    const batchId = await sendLotsToSerigraphy(db, {
+      items: [
+        { lot_id: lotA!.id, quantity: 4 },
+        { lot_id: lotB!.id, quantity: 2 },
+      ],
+    });
+    ids.batchIds.push(batchId);
+    orderLots = await orderLotsOf();
+    const atSeri = orderLots.filter((lot) => lot.stage === "at_serigraphy");
+    assert(atSeri.reduce((t, l) => t + l.quantity, 0) === 6, "6 units should be at serigraphy");
+    assert(
+      orderLots.filter((lot) => lot.stage === "blank").reduce((t, l) => t + l.quantity, 0) === 4,
+      "4 units should stay blank",
     );
-    assert(orderLots.length === 1, "order should generate one inventory lot");
-    const orderLot = orderLots[0]!;
-    ids.lotIds.push(orderLot.id);
-    assert(orderLot.source_type === "order", "order lot source_type should be order");
-    assert(orderLot.status === "pending_storage", "order lot should start pending_storage");
+
+    const returned = await returnSerigraphyLots(db, batchId, [{ lot_id: lotA!.id, quantity: 2 }]);
+    assert(returned === 2, "partial return should report 2 units");
+    const rest = await returnSerigraphyLots(db, batchId, null);
+    assert(rest === 4, "returning the rest should report 4 units");
+    orderLots = await orderLotsOf();
+    assert(
+      orderLots.filter((lot) => lot.stage === "ready").reduce((t, l) => t + l.quantity, 0) === 6,
+      "6 units should be ready after serigraphy",
+    );
 
     console.log("→ Assign pending lot to box…");
     const assigned = await assignLotToLocation(db, manualPending.id, box.id);
@@ -374,7 +428,7 @@ async function main() {
     console.log("→ Verifying inventory counts…");
     const allLots = await listInventoryLots(db);
     const testLots = allLots.filter((lot) => ids.lotIds.includes(lot.id));
-    assert(testLots.length === 3, "expected 3 test lots total");
+    assert(testLots.length === 2, "expected 2 manual test lots");
 
     const storedUnits = testLots
       .filter((lot) => lot.status === "stored")
@@ -383,7 +437,7 @@ async function main() {
 
     const { orders } = await listOrdersWithLines(db);
     const testOrder = orders.find((o) => o.id === order.id);
-    assert(testOrder?.status === "returned_from_serigraphy", "order should be at returned_from_serigraphy");
+    assert(testOrder?.status === "received", "order should be received");
 
     console.log("→ Delivery, write-off and numbered units…");
     await applyStockOut(db, {

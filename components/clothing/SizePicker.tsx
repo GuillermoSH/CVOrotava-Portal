@@ -24,6 +24,7 @@ export function SizePicker({
   clearable = false,
   disabled = false,
   label = "Talla",
+  labelClassName,
 }: {
   value: ClothingSize | "";
   onChange: (size: ClothingSize | "") => void;
@@ -33,6 +34,8 @@ export function SizePicker({
   disabled?: boolean;
   /** Etiqueta sobre el selector (por defecto «Talla»). */
   label?: string;
+  /** Clases de la fila de la etiqueta (p. ej. `sm:sr-only` en una tabla con cabecera común). */
+  labelClassName?: string;
 }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const labelText = value ? CLOTHING_SIZE_LABELS[value] : "Selecciona talla…";
@@ -65,7 +68,7 @@ export function SizePicker({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-3">
+      <div className={cn("flex items-center justify-between gap-3", labelClassName)}>
         <Label id={`${id}-label`}>{label}</Label>
         {clearable && value && !disabled ? (
           <button

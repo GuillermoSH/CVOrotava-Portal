@@ -166,7 +166,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
   if (pathname === appRoutes.clothing.hub) {
     return {
       title: "Ropa",
-      subtitle: "Pedido activo, almacén y entregas.",
+      subtitle: "Del proveedor al jugador: qué hay en cada punto y qué toca hacer.",
       skeleton: "hub",
     };
   }
@@ -175,7 +175,6 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
     return {
       title: "Entregas",
       subtitle: "Registra entrega al jugador y consulta historial.",
-      back: { href: appRoutes.clothing.hub, label: "Ropa" },
       sticky: "tall",
       skeleton: "deliveries",
     };
@@ -185,7 +184,6 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
     return {
       title: "Prendas",
       subtitle: "Catálogo del club. Activas = disponibles en pedidos.",
-      back: { href: appRoutes.clothing.hub, label: "Ropa" },
       sticky: true,
       skeleton: "clothing-products",
     };
@@ -195,7 +193,15 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
     return {
       title: "Almacén",
       subtitle: "Stock por caja. Busca prenda, talla o dorsal.",
-      back: { href: appRoutes.clothing.hub, label: "Ropa" },
+      sticky: true,
+      skeleton: "warehouse",
+    };
+  }
+
+  if (pathname === appRoutes.clothing.serigraphy) {
+    return {
+      title: "Serigrafía",
+      subtitle: "Qué falta por personalizar, qué está fuera y qué ha vuelto.",
       sticky: true,
       skeleton: "warehouse",
     };
@@ -233,7 +239,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
   if (pathname === appRoutes.clothing.orders) {
     return {
       title: "Pedidos",
-      subtitle: "De borrador a serigrafía. Lista o kanban en escritorio.",
+      subtitle: "Compras a proveedor y lo que va llegando de cada una.",
       sticky: true,
       skeleton: "orders",
       action: { href: appRoutes.clothing.newOrder, label: "Nuevo pedido" },

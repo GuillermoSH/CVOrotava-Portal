@@ -1,41 +1,87 @@
 "use client";
 
+import { ChevronRight, LayoutGrid, Shirt } from "lucide-react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
-import { SegmentedNav } from "@/components/club/SegmentedControl";
 import { appRoutes } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 
-const LINKS = [
-  { href: appRoutes.clothing.hub, label: "Resumen", match: "exact" as const },
-  { href: appRoutes.clothing.orders, label: "Pedidos", match: "prefix" as const },
-  { href: appRoutes.clothing.warehouse, label: "Almacén", match: "prefix" as const },
-  { href: appRoutes.clothing.deliveries, label: "Entregas", match: "prefix" as const },
-  { href: appRoutes.clothing.products, label: "Prendas", match: "prefix" as const },
-];
+/** El circuito de la ropa, en el orden en que la recorre una caja: del proveedor al jugador. */
+const STEPS = [
+  { href: appRoutes.clothing.orders, label: "Pedidos", where: "Proveedor" },
+  { href: appRoutes.clothing.serigraphy, label: "Serigrafía", where: "Personalizar" },
+  { href: appRoutes.clothing.warehouse, label: "Almacén", where: "Cajas del club" },
+  { href: appRoutes.clothing.deliveries, label: "Entregas", where: "Jugadores" },
+] as const;
 
+function isActive(pathname: string, href: string) {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/**
+ * Navegación de ropa como el circuito: Pedidos › Serigrafía › Almacén › Entregas, numerados y con
+ * flechas. A los lados, el inicio (mapa del circuito) y el catálogo de prendas, que no son pasos.
+ * En móvil se desplaza en horizontal y quita el «dónde».
+ */
 export function ClothingBoardNav() {
   const pathname = usePathname();
+  const homeActive = pathname === appRoutes.clothing.hub;
+  const catalogActive = isActive(pathname, appRoutes.clothing.products);
+  const navRef = useRef<HTMLElement>(null);
 
-  // El detalle de un pedido es una vista de trabajo: sin la navegación de ropa, con «volver».
-  if (/^\/admin\/ropa\/pedidos\/(?!nuevo(?:\/|$))[^/]+\/?$/.test(pathname)) return null;
+  // En móvil la barra se desplaza: deja a la vista la sección en la que estás.
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [pathname]);
 
   return (
-    <SegmentedNav
-      aria-label="Secciones de ropa"
-      className="ropa-board-nav"
-      size="sm"
-      fullWidth
-      items={LINKS.map((link) => {
-        const active =
-          link.match === "exact"
-            ? pathname === link.href
-            : pathname === link.href || pathname.startsWith(`${link.href}/`);
-        return {
-          href: link.href,
-          label: link.label,
-          active,
-        };
-      })}
-    />
+    <nav ref={navRef} className="ropa-flow-nav" aria-label="Circuito de la ropa">
+      <Link
+        href={appRoutes.clothing.hub}
+        className={cn("ropa-flow-nav__side", homeActive && "ropa-flow-nav__side--active")}
+        aria-current={homeActive ? "page" : undefined}
+        aria-label="Inicio de ropa"
+      >
+        <LayoutGrid className="size-4" aria-hidden />
+        <span className="ropa-flow-nav__side-label">Inicio</span>
+      </Link>
+
+      <ol className="ropa-flow-nav__steps">
+        {STEPS.map((step, index) => {
+          const active = isActive(pathname, step.href);
+          return (
+            <li key={step.href} className="ropa-flow-nav__item">
+              {index > 0 ? <ChevronRight className="ropa-flow-nav__arrow" aria-hidden /> : null}
+              <Link
+                href={step.href}
+                className={cn("ropa-flow-step", active && "ropa-flow-step--active")}
+                aria-current={active ? "page" : undefined}
+              >
+                <span className="ropa-flow-step__n" aria-hidden>
+                  {index + 1}
+                </span>
+                <span className="ropa-flow-step__text">
+                  <span className="ropa-flow-step__label">{step.label}</span>
+                  <span className="ropa-flow-step__where">{step.where}</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+
+      <Link
+        href={appRoutes.clothing.products}
+        className={cn("ropa-flow-nav__side", catalogActive && "ropa-flow-nav__side--active")}
+        aria-current={catalogActive ? "page" : undefined}
+        aria-label="Prendas (catálogo)"
+      >
+        <Shirt className="size-4" aria-hidden />
+        <span className="ropa-flow-nav__side-label">Prendas</span>
+      </Link>
+    </nav>
   );
 }

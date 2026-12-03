@@ -37,7 +37,7 @@ export type OrderReceivingSummary = {
   groups: ReceivingProductGroup[];
 };
 
-function sizeRank(size: string): number {
+export function sizeRank(size: string): number {
   const idx = CLOTHING_SIZES.indexOf(size as (typeof CLOTHING_SIZES)[number]);
   return idx === -1 ? 999 : idx;
 }

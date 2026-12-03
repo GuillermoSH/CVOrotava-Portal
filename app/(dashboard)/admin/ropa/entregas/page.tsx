@@ -8,7 +8,7 @@ import { listPendingPlanned } from "@/lib/clothing/repository/plannedDeliveries"
 import {
   buildStorageTree,
   enrichDeliveryHistory,
-  enrichInventory,
+  enrichDeliverableInventory,
   enrichPossession,
   getProductsSnapshot,
   getRosterSnapshot,
@@ -17,7 +17,7 @@ import {
 async function ClothingDeliveriesContent() {
   await requireClothingWriteAccess();
   const [lots, storageTree, products, players, deliveries, possession, planned] = await Promise.all([
-    enrichInventory(),
+    enrichDeliverableInventory(),
     buildStorageTree(),
     getProductsSnapshot(),
     getRosterSnapshot(),

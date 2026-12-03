@@ -19,15 +19,23 @@ import {
   deleteDraftOrder as deleteDraftOrderRepo,
   deleteOrder as deleteOrderRepo,
   updateDraftOrder as updateDraftOrderRepo,
-  updateOrderLineReceived as updateOrderLineReceivedRepo,
   updateOrderStatus as updateOrderStatusRepo,
 } from "@/lib/clothing/repository/orders";
 import {
+  registerOrderReceipt,
+  setOrderReceivingClosed,
+  stockOrderBackfill,
+  undoOrderReceipt,
+} from "@/lib/clothing/repository/receipts";
+import {
   createOrderSchema,
   deleteDraftOrderSchema,
+  orderIdSchema,
+  receiptIdSchema,
+  registerReceiptSchema,
   setOrderPlannedSchema,
+  setReceivingClosedSchema,
   updateDraftOrderSchema,
-  updateOrderLineReceivedSchema,
   updateOrderStatusSchema,
 } from "@/lib/clothing/schemas";
 import { appRoutes } from "@/lib/constants";
@@ -169,33 +177,68 @@ export async function updateOrderStatus(input: unknown): Promise<ActionResult> {
   }
 }
 
-export async function updateOrderLineReceived(input: unknown): Promise<ActionResult> {
+async function runOrderMutation(
+  orderId: string,
+  mutate: (db: Awaited<ReturnType<typeof getClothingDb>>) => Promise<void>,
+): Promise<ActionResult> {
   try {
     await requireClothingWriteAccess();
-    const parsed = updateOrderLineReceivedSchema.safeParse(input);
-    if (!parsed.success) {
-      return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-    }
-
     const db = await getClothingDb();
-    const line = await updateOrderLineReceivedRepo(
-      db,
-      parsed.data.line_id,
-      parsed.data.quantity_received,
-    );
-
+    await mutate(db);
     invalidateClothingOrders();
     invalidateClothingInventory();
-    revalidatePath(`/admin/ropa/pedidos/${line.order_id}`);
-    return { ok: true };
+    revalidatePath(appRoutes.clothing.orderDetail(orderId));
+    return { ok: true, orderId };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No autorizado" };
   }
 }
 
+/** Registra una llegada: lo que llega entra en stock al momento. */
+export async function registerOrderReceiptAction(input: unknown): Promise<ActionResult> {
+  const parsed = registerReceiptSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  }
+  const { order_id, lines, notes } = parsed.data;
+  return runOrderMutation(order_id, async (db) => {
+    await registerOrderReceipt(db, { order_id, lines, notes });
+  });
+}
+
+/** Pasa a stock lo anotado como recibido antes de existir las llegadas. */
+export async function stockOrderBackfillAction(input: unknown): Promise<ActionResult> {
+  const parsed = orderIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos" };
+  const { order_id } = parsed.data;
+  return runOrderMutation(order_id, async (db) => {
+    await stockOrderBackfill(db, order_id);
+  });
+}
+
+/** Deshace una llegada mientras su stock siga intacto. */
+export async function undoOrderReceiptAction(input: unknown): Promise<ActionResult> {
+  const parsed = receiptIdSchema.extend(orderIdSchema.shape).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos" };
+  const { order_id, receipt_id } = parsed.data;
+  return runOrderMutation(order_id, async (db) => {
+    await undoOrderReceipt(db, receipt_id);
+  });
+}
+
+/** Da el pedido por recibido aunque falte algo, o reabre la recepción. */
+export async function setOrderReceivingClosedAction(input: unknown): Promise<ActionResult> {
+  const parsed = setReceivingClosedSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos" };
+  const { order_id, closed } = parsed.data;
+  return runOrderMutation(order_id, async (db) => {
+    await setOrderReceivingClosed(db, order_id, closed);
+  });
+}
+
 /**
- * Cambia las entregas previstas de un pedido ya enviado o recibido (en borrador van con el
- * formulario del pedido). Lo ya entregado no se toca y cuenta para el tope de lo pedido.
+ * Cambia las entregas previstas de un pedido ya enviado (en borrador van con el formulario del
+ * pedido). Lo ya entregado no se toca y cuenta para el tope de lo pedido.
  */
 export async function setOrderPlannedDeliveriesAction(input: unknown): Promise<ActionResult> {
   try {
@@ -209,9 +252,6 @@ export async function setOrderPlannedDeliveriesAction(input: unknown): Promise<A
     const { order_id, planned } = parsed.data;
     const existing = await getOrderWithLines(db, order_id);
     if (!existing) return { ok: false, error: "Pedido no encontrado" };
-    if (existing.order.status === "closed") {
-      return { ok: false, error: "El pedido está cerrado" };
-    }
 
     const current = await listPlannedByOrder(db, order_id);
     const delivered = current.filter((row) => row.delivered_at !== null);

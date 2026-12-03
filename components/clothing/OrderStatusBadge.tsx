@@ -5,10 +5,8 @@ import { cn } from "@/lib/utils";
 const toneMap: Record<ClothingOrderStatus, string> = {
   draft: "ropa-status--idle",
   ordered: "ropa-status--live",
-  received: "ropa-status--live",
-  at_serigraphy: "ropa-status--warn",
-  returned_from_serigraphy: "ropa-status--warn",
-  closed: "ropa-status--ok",
+  partially_received: "ropa-status--warn",
+  received: "ropa-status--ok",
 };
 
 export function OrderStatusBadge({ status }: { status: ClothingOrderStatus }) {
