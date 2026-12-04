@@ -8,7 +8,7 @@ function roundCents(value: number): number {
 }
 
 /** `Cuota mensual (octubre, noviembre)` / `Matrícula`: los meses de una misma línea se agrupan. */
-function describeItems(items: readonly OwingItem[]): string {
+export function describeItems(items: readonly OwingItem[]): string {
   const groups = new Map<string, string[]>();
   for (const item of items) {
     const months = groups.get(item.label) ?? [];
