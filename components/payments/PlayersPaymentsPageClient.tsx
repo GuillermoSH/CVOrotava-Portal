@@ -587,6 +587,7 @@ export function PlayersPaymentsPageClient({
           <>
             <PaymentMatrix
               rows={visibleRows}
+              resetKey={`${query}|${onlyPending}`}
               columns={columns}
               selected={selected}
               allSelected={allVisibleSelected}
