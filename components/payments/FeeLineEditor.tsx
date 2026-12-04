@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { Button } from "@/components/club/Button";
-import { FormDate, FormInput, FormSelect } from "@/components/club/forms";
+import { FormInput, FormSelect } from "@/components/club/forms";
 import { Label } from "@/components/club/Label";
 import { deleteFeeLineAction, saveFeeLineAction } from "@/lib/actions/payments/fees";
-import { SEASON_MONTH_ORDER, monthShort } from "@/lib/payments/fees";
+import { dueDateMonth, seasonMonthToDueDate } from "@/lib/payments/fee-line-summary";
+import { SEASON_MONTH_ORDER, monthName, monthShort } from "@/lib/payments/fees";
 import { appToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { FeeAudience, FeeLineKind, SeasonFeeLine } from "@/lib/types/db";
@@ -30,6 +31,13 @@ function slugifyCode(label: string, taken: ReadonlySet<string>): string {
   return code;
 }
 
+const NO_DUE_MONTH = "none";
+
+const DUE_MONTH_OPTIONS = [
+  { value: NO_DUE_MONTH, label: "Sin plazo (ya vencido)" },
+  ...SEASON_MONTH_ORDER.map((m) => ({ value: String(m), label: monthName(m) })),
+];
+
 function amountToInput(value: number | null): string {
   return value == null ? "" : String(value);
 }
@@ -46,7 +54,7 @@ export function FeeLineEditor({
   audience: FeeAudience;
   line: SeasonFeeLine | null;
   takenCodes: ReadonlySet<string>;
-  /** Solo para la línea nueva: cierra el formulario tras guardar o cancelar. */
+  /** Cierra el editor tras guardar (línea nueva) o al cancelar. */
   onClose?: () => void;
 }) {
   const router = useRouter();
@@ -63,6 +71,22 @@ export function FeeLineEditor({
 
   const idBase = `fee-${audience}-${line?.id ?? "new"}`;
   const showExtended = kind === "monthly" && audience === "base";
+  const dueMonth = dueDateMonth(dueDate);
+
+  const dirty =
+    isNew ||
+    label !== line.label ||
+    amount !== amountToInput(line.amount) ||
+    amountExtended !== amountToInput(line.amount_extended) ||
+    dueDate !== (line.due_date ?? "") ||
+    [...months].sort().join(",") !== [...line.months].sort().join(",");
+
+  function changeDueMonth(value: string) {
+    // Mantiene la fecha guardada si se vuelve a elegir su mismo mes.
+    if (value === NO_DUE_MONTH) setDueDate("");
+    else if (Number(value) === dueDateMonth(line?.due_date)) setDueDate(line?.due_date ?? "");
+    else setDueDate(seasonMonthToDueDate(season, Number(value)));
+  }
 
   function toggleMonth(month: number) {
     setMonths((prev) =>
@@ -91,7 +115,7 @@ export function FeeLineEditor({
         return;
       }
       appToast.success(isNew ? "Línea añadida" : "Tarifa guardada");
-      if (isNew) onClose?.();
+      onClose?.();
       router.refresh();
     });
   }
@@ -110,13 +134,13 @@ export function FeeLineEditor({
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-lg border border-[var(--club-border)] bg-[var(--club-surface)] p-3.5">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="flex flex-col gap-3 bg-[var(--club-surface-hover)] px-3.5 py-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]">
         <FormInput
           label="Nombre"
           name={`${idBase}-label`}
           id={`${idBase}-label`}
-          className="min-h-11"
+          className="min-h-10"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="Ej. Cuota mensual"
@@ -129,7 +153,7 @@ export function FeeLineEditor({
           min="0"
           step="0.01"
           inputMode="decimal"
-          className="min-h-11"
+          className="min-h-10"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           placeholder="Sin fijar"
@@ -143,7 +167,7 @@ export function FeeLineEditor({
             min="0"
             step="0.01"
             inputMode="decimal"
-            className="min-h-11"
+            className="min-h-10"
             value={amountExtended}
             onChange={(e) => setAmountExtended(e.target.value)}
             placeholder="Igual que el habitual"
@@ -162,6 +186,16 @@ export function FeeLineEditor({
             ]}
           />
         ) : null}
+        {kind === "once" ? (
+          <FormSelect
+            label="Mes de cobro"
+            name={`${idBase}-due-month`}
+            id={`${idBase}-due-month`}
+            value={dueMonth == null ? NO_DUE_MONTH : String(dueMonth)}
+            onChange={(e) => changeDueMonth(e.target.value)}
+            options={DUE_MONTH_OPTIONS}
+          />
+        ) : null}
       </div>
 
       {kind === "monthly" ? (
@@ -177,7 +211,7 @@ export function FeeLineEditor({
                   aria-pressed={active}
                   onClick={() => toggleMonth(month)}
                   className={cn(
-                    "min-h-9 min-w-12 rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                    "min-h-8 min-w-11 rounded-lg border px-2 text-xs font-medium transition-colors",
                     active
                       ? "border-[var(--club-brand)] bg-[var(--club-brand-soft)] text-[var(--club-brand-strong)]"
                       : "border-[var(--club-border)] text-muted-foreground hover:text-foreground",
@@ -190,19 +224,9 @@ export function FeeLineEditor({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-1.5 sm:max-w-xs">
-          <FormDate
-            label="Mes de cobro"
-            name={`${idBase}-due-date`}
-            id={`${idBase}-due-date`}
-            className="min-h-11"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">
-            Solo importa el mes: vence el día 10 de ese mes y queda atrasado al terminar. Si la dejas vacía, se trata como ya atrasado.
-          </p>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          Vence el día 10 del mes elegido y queda atrasado cuando ese mes termina.
+        </p>
       )}
 
       {error ? (
@@ -215,15 +239,15 @@ export function FeeLineEditor({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            className="min-h-10"
+            size="sm"
             onClick={save}
-            disabled={pending || label.trim() === ""}
+            disabled={pending || !dirty || label.trim() === ""}
           >
             {isNew ? "Añadir línea" : "Guardar"}
           </Button>
-          {isNew ? (
-            <Button type="button" variant="secondary" className="min-h-10" onClick={onClose}>
-              Cancelar
+          {onClose ? (
+            <Button type="button" variant="secondary" size="sm" onClick={onClose} disabled={pending}>
+              {isNew || dirty ? "Cancelar" : "Cerrar"}
             </Button>
           ) : null}
         </div>
@@ -231,7 +255,8 @@ export function FeeLineEditor({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-10 text-destructive"
+            size="sm"
+            className="text-destructive"
             onClick={remove}
             disabled={pending}
             aria-label={`Eliminar ${line?.label}`}

@@ -57,6 +57,14 @@ export async function listSeasonFeeLines(
   return (data ?? []).map((row) => mapFeeLine(row as SeasonFeeLineRow));
 }
 
+/** Temporadas que tienen al menos una línea de tarifa (sin repetir). */
+export async function listFeeSeasons(db: PaymentsDb): Promise<string[]> {
+  const { data, error } = await db.from("season_fee_lines").select("season");
+
+  if (error) throw new Error(dbErrorMessage(error));
+  return [...new Set((data ?? []).map((row) => (row as { season: string }).season))];
+}
+
 export type UpsertFeeLineRecord = {
   id?: string;
   season: string;
