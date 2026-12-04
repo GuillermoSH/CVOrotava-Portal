@@ -5193,6 +5193,17 @@ html.dark .ropa-board {
 }
 
 /* El nombre solo se parte en dos líneas si no cabe en el ancho máximo; nunca se corta con "…". */
+.pay-matrix__name-link {
+  text-decoration: none;
+}
+
+.pay-matrix__name-link:hover,
+.pay-matrix__name-link:focus-visible {
+  color: var(--club-brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .pay-matrix__player-text {
   display: inline-flex;
   min-width: 0;
@@ -5389,6 +5400,13 @@ html.dark .ropa-board {
 
 .pay-matrix tfoot .pay-matrix__player {
   z-index: 4;
+}
+
+.pay-matrix__more {
+  padding: 0.75rem 1rem;
+  font-size: 0.75rem;
+  color: var(--club-fg-muted);
+  text-align: left;
 }
 
 .pay-matrix__foot-label {

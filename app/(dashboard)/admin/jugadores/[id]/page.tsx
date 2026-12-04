@@ -5,6 +5,7 @@ import { PlayerClothingSection } from "@/components/clothing/PlayerClothingSecti
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { PlayerForm } from "@/components/roster/PlayerForm";
 import { PlayerNeighborNav } from "@/components/roster/PlayerNeighborNav";
+import { PlayerReminderHistory } from "@/components/roster/PlayerReminderHistory";
 import { RuntimePage } from "@/components/shared/RuntimePage";
 import { Bone } from "@/components/shared/skeletons";
 import {
@@ -141,6 +142,11 @@ async function PlayerDetailContent({
               : null
           }
         >
+          {canWrite ? (
+            <Suspense fallback={null}>
+              <PlayerReminderHistory playerId={id} />
+            </Suspense>
+          ) : null}
           <Suspense fallback={<ClothingSectionFallback />}>
             <PlayerClothingLoader playerId={id} canWrite={canWrite} />
           </Suspense>

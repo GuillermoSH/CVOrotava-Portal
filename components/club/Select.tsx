@@ -121,10 +121,21 @@ export function Select({
     const spaceAbove = rect.top - gap - 8;
     const placeAbove = spaceBelow < 120 && spaceAbove > spaceBelow;
     const maxHeight = Math.min(maxH, placeAbove ? spaceAbove : spaceBelow);
+    const edge = 8;
+    const viewportWidth = document.documentElement.clientWidth;
+    const width = Math.min(
+      Math.max(rect.width, size === "compact" ? 12 * 16 : rect.width),
+      viewportWidth - edge * 2,
+    );
+    // Si no cabe hacia la derecha, se alinea con el borde derecho del botón (y nunca sale de pantalla).
+    const left =
+      rect.left + width <= viewportWidth - edge
+        ? rect.left
+        : Math.max(edge, Math.min(rect.right, viewportWidth - edge) - width);
     setPos({
       top: placeAbove ? rect.top - maxHeight - gap : rect.bottom + gap,
-      left: rect.left,
-      width: Math.max(rect.width, size === "compact" ? 12 * 16 : rect.width),
+      left,
+      width,
       maxHeight: Math.max(120, maxHeight),
     });
   }, [size]);

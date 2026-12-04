@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   memo,
@@ -19,6 +20,7 @@ import { createPortal } from "react-dom";
 import { deletePaymentAction, updatePaymentMethodAction } from "@/lib/actions/payments/correct";
 import { MethodIcon, MethodLetters } from "@/components/payments/MethodMark";
 import { registerPaymentAction } from "@/lib/actions/payments/register";
+import { appRoutes } from "@/lib/constants";
 import {
   removePaymentWaiverAction,
   setPaymentWaiverAction,
@@ -481,13 +483,19 @@ const MatrixRow = memo(
             aria-label={`Seleccionar ${row.full_name}`}
           />
           <span className="pay-matrix__player-text">
-            <span className="pay-matrix__name max-md:hidden">{row.full_name}</span>
-            <span
-              className="pay-matrix__name hidden max-md:block truncate"
+            <Link
+              href={appRoutes.players.detail(row.id)}
+              className="pay-matrix__name pay-matrix__name-link max-md:hidden"
+            >
+              {row.full_name}
+            </Link>
+            <Link
+              href={appRoutes.players.detail(row.id)}
+              className="pay-matrix__name pay-matrix__name-link hidden max-md:block truncate"
               title={row.full_name}
             >
               {row.short_name}
-            </span>
+            </Link>
             <span className="pay-matrix__team max-md:hidden">
               {row.team_name ?? "Sin equipo"}
             </span>
@@ -594,8 +602,12 @@ const MatrixRow = memo(
     prev.onOther === next.onOther,
 );
 
+/** Filas que se pintan de golpe; el resto entra por scroll dentro de la matriz. */
+const MATRIX_BATCH = 40;
+
 export function PaymentMatrix({
   rows,
+  resetKey,
   columns,
   selected,
   allSelected,
@@ -607,6 +619,8 @@ export function PaymentMatrix({
   selectAllRef,
 }: {
   rows: PlayerFeeRow[];
+  /** Cambia con la búsqueda o filtros: vuelve a pintar solo el primer bloque. */
+  resetKey: string;
   columns: MatrixColumn[];
   selected: ReadonlySet<string>;
   allSelected: boolean;
@@ -620,6 +634,32 @@ export function PaymentMatrix({
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const tableRef = useRef<HTMLTableElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLTableCellElement>(null);
+  const [limit, setLimit] = useState(MATRIX_BATCH);
+  const [limitKey, setLimitKey] = useState(resetKey);
+  if (limitKey !== resetKey) {
+    setLimitKey(resetKey);
+    setLimit(MATRIX_BATCH);
+  }
+  const hasMore = rows.length > limit;
+  const renderedCount = hasMore ? limit : rows.length;
+
+  useEffect(() => {
+    const root = wrapRef.current;
+    const sentinel = sentinelRef.current;
+    if (!hasMore || !root || !sentinel) return;
+    // Un observer nuevo por bloque: si el centinela sigue a la vista tras pintar, carga otro.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setLimit((l) => l + MATRIX_BATCH);
+      },
+      { root, rootMargin: "0px 0px 320px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, limit]);
+
   const [active, setActive] = useState<ActiveCell | null>(null);
   const [lastMethod, setLastMethod] = useState<PaymentMethod>("transferencia");
   const [optimistic, setOptimistic] = useState<Optimistic | null>(null);
@@ -788,12 +828,14 @@ export function PaymentMatrix({
     const next = tableRef.current?.querySelector<HTMLElement>(
       `[data-cell="${r + move[0]},${c + move[1]}"]:not([disabled])`,
     );
-    next?.focus();
+    if (next) next.focus();
+    // Bajando con flechas desde la última fila pintada: trae el siguiente bloque.
+    else if (move[0] === 1 && hasMore) setLimit((l) => l + MATRIX_BATCH);
   }
 
   return (
     <>
-      <div className="pay-matrix-wrap">
+      <div ref={wrapRef} className="pay-matrix-wrap">
         <table
           ref={tableRef}
           className="pay-matrix"
@@ -829,7 +871,7 @@ export function PaymentMatrix({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, r) => (
+            {rows.slice(0, renderedCount).map((row, r) => (
               <MatrixRow
                 key={row.id}
                 row={row}
@@ -845,6 +887,17 @@ export function PaymentMatrix({
                 onOther={onOther}
               />
             ))}
+            {hasMore ? (
+              <tr aria-hidden="true">
+                <td
+                  ref={sentinelRef}
+                  colSpan={columns.length + 2}
+                  className="pay-matrix__more"
+                >
+                  {`Cargando más jugadores… (${renderedCount} de ${rows.length})`}
+                </td>
+              </tr>
+            ) : null}
           </tbody>
           <tfoot>
             <tr>

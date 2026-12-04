@@ -32,6 +32,39 @@ export async function listContactEmails(
   return byPlayer;
 }
 
+export type ContactPhone = { name: string; relationship: string | null; phone: string | null };
+
+/** Contacto principal de cada jugador con su teléfono (para avisar por WhatsApp). */
+export async function listContactPhones(
+  db: PaymentsDb,
+  playerIds: readonly string[],
+): Promise<Map<string, ContactPhone>> {
+  const byPlayer = new Map<string, ContactPhone>();
+  if (playerIds.length === 0) return byPlayer;
+
+  const { data, error } = await db
+    .from("player_contacts")
+    .select("player_id, full_name, relationship, phone, is_primary")
+    .in("player_id", [...playerIds])
+    .order("is_primary", { ascending: false })
+    .order("created_at", { ascending: true });
+
+  if (error) throw new Error(dbErrorMessage(error));
+
+  // Igual que el correo: solo el contacto principal (el primero por el orden de la consulta).
+  for (const row of data ?? []) {
+    const playerId = row.player_id as string;
+    if (byPlayer.has(playerId)) continue;
+    const phone = String(row.phone ?? "").trim();
+    byPlayer.set(playerId, {
+      name: String(row.full_name ?? "").trim(),
+      relationship: (row.relationship as string | null) ?? null,
+      phone: phone || null,
+    });
+  }
+  return byPlayer;
+}
+
 /** Avisos enviados desde `since` (YYYY-MM-DD): base de la cadencia y del antirrepetido. */
 export async function listReminderHistory(
   db: PaymentsDb,

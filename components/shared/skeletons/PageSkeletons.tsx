@@ -435,10 +435,17 @@ function PlayerFormBody({ withBar = false }: { withBar?: boolean }) {
     <div className={cn(withBar && "-mt-4 lg:-mt-6")}>
       {withBar ? <PlayerBarBone /> : null}
       <div className="grid gap-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10">
-        <aside className="flex flex-col gap-8">
-          <div className={section}>
+        {/* Misma rejilla y tamaños que `PlayerForm` + `PlayerPhotoSection`: sin salto al cargar. */}
+        <aside className="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start lg:flex lg:flex-col">
+          <div className={cn(section, "md:gap-2.5")}>
             <Bone className="h-6 w-28" />
-            <Bone className="aspect-square w-full max-w-64 rounded-xl" />
+            <div className="flex items-start justify-center gap-3 md:flex-col md:items-stretch md:justify-start">
+              <Bone className="aspect-square min-w-0 max-w-72 flex-1 rounded-xl md:w-64 md:max-w-full md:flex-none" />
+              <div className="flex flex-none flex-col gap-2 md:w-full md:max-w-64 md:flex-row">
+                <Bone className="size-11 shrink-0 rounded-lg md:h-8 md:w-auto md:flex-1" />
+                <Bone className="size-11 shrink-0 rounded-lg md:h-8 md:w-auto md:flex-1" />
+              </div>
+            </div>
           </div>
           <div className={section}>
             <Bone className="h-6 w-20" />

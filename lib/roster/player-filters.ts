@@ -9,6 +9,7 @@ import {
   type TeamGender,
 } from "@/lib/roster/constants";
 import { getPlayerOnboardingStatus } from "@/lib/roster/onboarding";
+import { idSearchKeys, looksLikeIdSearch, matchesIdSearch } from "@/lib/roster/player-search";
 import { isPlayerProfileIncomplete } from "@/lib/roster/profile-completeness";
 import { searchIncludes } from "@/lib/text/search";
 import type { PlayerListItem, Team } from "@/lib/types/db";
@@ -136,6 +137,13 @@ export function facetValues(facets: PlayerFacet[], key: PlayerFacetKey): string[
 }
 
 function matchesQuery(player: PlayerListItem, query: string): boolean {
+  // Con dígitos es teléfono o DNI: sin formato y solo por el principio («600 11» = «60011…»).
+  if (looksLikeIdSearch(query)) {
+    return matchesIdSearch(idSearchKeys(query.trim()), {
+      dni: player.dni,
+      phones: [player.primary_phone],
+    });
+  }
   return searchIncludes(
     [
       formatPlayerName(player),

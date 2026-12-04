@@ -3,7 +3,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 
 import { paymentFeesTag } from "@/lib/cache/tags";
-import { listSeasonFeeLines } from "@/lib/payments/repository/fees";
+import { listFeeSeasons, listSeasonFeeLines } from "@/lib/payments/repository/fees";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { SeasonFeeLine } from "@/lib/types/db";
 
@@ -18,4 +18,14 @@ export async function getCachedSeasonFeeLines(season: string): Promise<SeasonFee
 
   const db = createServiceRoleClient();
   return listSeasonFeeLines(db, season);
+}
+
+/** Temporadas con tarifa, para el selector. Misma invalidación que la tarifa. */
+export async function getCachedFeeSeasons(): Promise<string[]> {
+  "use cache";
+  cacheTag(paymentFeesTag());
+  cacheLife("hours");
+
+  const db = createServiceRoleClient();
+  return listFeeSeasons(db);
 }

@@ -1,7 +1,7 @@
 import { FeeTariffsPageClient } from "@/components/payments/FeeTariffsPageClient";
 import { RuntimePage } from "@/components/shared/RuntimePage";
 import { requirePaymentsWriteAccess } from "@/lib/payments/auth";
-import { getCachedSeasonFeeLines } from "@/lib/payments/cached-fees";
+import { getCachedFeeSeasons, getCachedSeasonFeeLines } from "@/lib/payments/cached-fees";
 import { getCurrentSeason, getSeasonSelectOptions } from "@/lib/season";
 
 async function FeeTariffsContent({
@@ -16,8 +16,15 @@ async function FeeTariffsContent({
   const requested = Array.isArray(params.season) ? params.season[0] : params.season;
   const season = requested && /^\d{4}-\d{2}$/.test(requested) ? requested : current;
 
-  const lines = await getCachedSeasonFeeLines(season);
-  const seasonOptions = getSeasonSelectOptions([season], { pastCount: 3, futureCount: 1 });
+  const [lines, feeSeasons] = await Promise.all([
+    getCachedSeasonFeeLines(season),
+    getCachedFeeSeasons(),
+  ]);
+  // Solo temporadas con tarifa, más la actual y la siguiente (para prepararla).
+  const seasonOptions = getSeasonSelectOptions([...feeSeasons, season], {
+    pastCount: 0,
+    futureCount: 1,
+  });
 
   return (
     <FeeTariffsPageClient

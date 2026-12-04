@@ -3,13 +3,14 @@ import Link from "next/link";
 import { buttonClassName } from "@/components/club/Button";
 import { HomeKpiStrip } from "@/components/dashboard/HomeKpiStrip";
 import { HomePending } from "@/components/dashboard/HomePending";
+import { HomeWhatsappTasks } from "@/components/dashboard/HomeWhatsappTasks";
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { RuntimePage } from "@/components/shared/RuntimePage";
 import { requirePortalRole } from "@/lib/auth/portal-access";
 import { appRoutes } from "@/lib/constants";
 import { getClothingHubKpis } from "@/lib/clothing/snapshots";
 import { buildPendingGroups, summarizeRoster } from "@/lib/dashboard/pending";
-import { loadPaymentsDashboard } from "@/lib/payments/load";
+import { loadDailyWhatsappTasks, loadPaymentsDashboard } from "@/lib/payments/load";
 import { getRosterSnapshot } from "@/lib/roster/snapshots";
 
 /**
@@ -20,10 +21,12 @@ async function AdminDashboardContent() {
   const role = await requirePortalRole();
   const canSeePayments = role === "admin" || role === "manager";
 
-  const [clothingKpis, payments, roster] = await Promise.all([
+  const today = new Date();
+  const [clothingKpis, payments, roster, whatsapp] = await Promise.all([
     getClothingHubKpis(),
-    canSeePayments ? loadPaymentsDashboard(new Date()) : null,
+    canSeePayments ? loadPaymentsDashboard(today) : null,
     getRosterSnapshot(),
+    canSeePayments ? loadDailyWhatsappTasks(today) : null,
   ]);
 
   const rosterSummary = summarizeRoster(roster.players);
@@ -76,6 +79,13 @@ async function AdminDashboardContent() {
             openOrders: clothingKpis.openOrders,
           }}
         />
+        {whatsapp ? (
+          <HomeWhatsappTasks
+            tasks={whatsapp.tasks}
+            eligible={whatsapp.eligible}
+            available={whatsapp.available}
+          />
+        ) : null}
         <HomePending groups={groups} startTurn={4} />
       </div>
     </DashboardPage>

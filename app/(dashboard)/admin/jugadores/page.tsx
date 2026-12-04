@@ -1,6 +1,9 @@
 import { PlayersPageClient } from "@/components/roster/PlayersPageClient";
 import { RuntimePage } from "@/components/shared/RuntimePage";
-import { getCachedPaidMatriculaIds } from "@/lib/payments/cached-payments";
+import {
+  getCachedExemptPlayerIds,
+  getCachedPaidMatriculaIds,
+} from "@/lib/payments/cached-payments";
 import { requireRosterReadAccess } from "@/lib/roster/auth";
 import {
   parsePlayerListUrlState,
@@ -19,9 +22,11 @@ async function PlayersContent({
   const canDelete = role === "admin";
   const season = getCurrentSeason();
   const params = await searchParams;
-  const [teams, matriculaPaidPlayerIds] = await Promise.all([
+  // Matrícula y exentos son económicos: los entrenadores no los ven.
+  const [teams, matriculaPaidPlayerIds, exemptPlayerIds] = await Promise.all([
     getTeamsSnapshot(season),
     canWrite ? getCachedPaidMatriculaIds(season) : Promise.resolve<string[]>([]),
+    canWrite ? getCachedExemptPlayerIds(season) : Promise.resolve<string[]>([]),
   ]);
   const urlState = parsePlayerListUrlState(params, teams);
   const listFilters = playerFilterStateToListFilters(urlState);
@@ -51,6 +56,7 @@ async function PlayersContent({
       initialFilters={urlState}
       subtitle={`Plantilla ${formatSeasonShort(season)}. Equipo principal, trámites y contacto familiar.`}
       matriculaPaidPlayerIds={matriculaPaidPlayerIds}
+      exemptPlayerIds={exemptPlayerIds}
     />
   );
 }
