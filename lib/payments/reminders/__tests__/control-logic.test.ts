@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   describeDelivery,
+  findBounceAlerts,
+  groupEmailsByRun,
   groupLogByEmail,
   nextReminder,
   type LogRow,
@@ -83,5 +85,54 @@ describe("describeDelivery", () => {
     expect(describeDelivery("bounced").tone).toBe("bad");
     expect(describeDelivery("delivery_delayed").tone).toBe("pending");
     expect(describeDelivery(null).label).toBe("Sin comprobar");
+  });
+});
+
+describe("groupEmailsByRun / findBounceAlerts", () => {
+  const row = (over: Partial<LogRow>): LogRow => ({
+    id: "r",
+    player_id: "p1",
+    player_name: "Jugador Uno",
+    kind: "aviso",
+    sent_on: "2026-11-10",
+    recipients: ["familia@example.com"],
+    total: 25,
+    status: "sent",
+    provider_id: null,
+    error: null,
+    delivery_status: "delivered",
+    created_at: "2026-11-10T08:00:00Z",
+    ...over,
+  });
+
+  it("agrupa por día y cuenta entregados, rebotados y sin comprobar", () => {
+    const log = groupLogByEmail([
+      row({ id: "a", provider_id: "x1" }),
+      row({ id: "b", player_id: "p2", provider_id: "x2", delivery_status: "bounced", created_at: "2026-11-10T08:01:00Z" }),
+      row({ id: "c", player_id: "p3", provider_id: "x3", delivery_status: null, sent_on: "2026-11-17", created_at: "2026-11-17T08:00:00Z" }),
+    ]);
+    const runs = groupEmailsByRun(log);
+    expect(runs.map((r) => r.sentOn)).toEqual(["2026-11-17", "2026-11-10"]);
+    expect(runs[1].counts).toEqual({ delivered: 1, bad: 1, pending: 0, failed: 0 });
+    expect(runs[1].startedAt).toBe("2026-11-10T08:00:00Z");
+  });
+
+  it("solo avisa si el último correo del jugador no llegó", () => {
+    const rows = [
+      row({ id: "a", delivery_status: "bounced" }),
+      row({ id: "b", delivery_status: "delivered", sent_on: "2026-11-17", created_at: "2026-11-17T08:00:00Z" }),
+      row({ id: "c", player_id: "p2", player_name: "Jugador Dos", delivery_status: "bounced" }),
+    ];
+    const alerts = findBounceAlerts(rows, new Map([["p2", ["familia@example.com"]]]));
+    expect(alerts.map((a) => a.playerId)).toEqual(["p2"]);
+    expect(alerts[0].fixed).toBe(false);
+  });
+
+  it("marca como corregido si la familia ya tiene otro correo", () => {
+    const alerts = findBounceAlerts(
+      [row({ status: "failed", delivery_status: null, error: "Dirección no válida" })],
+      new Map([["p1", ["nuevo@example.com"]]]),
+    );
+    expect(alerts[0]).toMatchObject({ fixed: true, reason: "Dirección no válida" });
   });
 });

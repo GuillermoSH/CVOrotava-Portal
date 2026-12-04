@@ -1,20 +1,8 @@
-import { RemindersControl } from "@/components/payments/RemindersControl";
-import { RuntimePage } from "@/components/shared/RuntimePage";
-import { requirePaymentsWriteAccess } from "@/lib/payments/auth";
-import { buildReminderControl } from "@/lib/payments/reminders/control";
+import { redirect } from "next/navigation";
 
-// Consultar a Resend por muchos correos puede tardar: se deja el máximo del plan.
-export const maxDuration = 60;
+import { appRoutes } from "@/lib/constants";
 
-async function ControlContent() {
-  await requirePaymentsWriteAccess();
-  return <RemindersControl control={await buildReminderControl()} />;
-}
-
+/** El control de envíos vive ya en la página de avisos. */
 export default function RemindersControlPage() {
-  return (
-    <RuntimePage kind="products">
-      <ControlContent />
-    </RuntimePage>
-  );
+  redirect(appRoutes.payments.reminders);
 }

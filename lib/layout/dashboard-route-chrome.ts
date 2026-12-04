@@ -148,7 +148,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
   if (pathname === appRoutes.payments.reminders) {
     return {
       title: "Avisos de pago",
-      subtitle: "Correos a las familias: aviso el día 10, último aviso a fin de mes y atrasados cada 7 días.",
+      subtitle: "Qué correos no han llegado, la lista para WhatsApp y cada envío a las familias.",
       back: { href: appRoutes.payments.list, label: "Pagos" },
       skeleton: "products",
     };

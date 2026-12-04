@@ -62,8 +62,8 @@ export function OverdueList({ control }: Readonly<{ control: EconomicControl }>)
           Pagos
         </Link>
         . Los avisos por correo están en{" "}
-        <Link href={appRoutes.payments.remindersControl} className="text-brand hover:underline">
-          Control de avisos
+        <Link href={appRoutes.payments.reminders} className="text-brand hover:underline">
+          Avisos de pago
         </Link>
         .
       </p>

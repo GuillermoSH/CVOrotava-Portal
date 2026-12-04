@@ -134,3 +134,87 @@ export function describeDelivery(status: string | null): { label: string; tone: 
       return { label: "Enviado", tone: "pending" };
   }
 }
+
+export type SendRun = {
+  /** YYYY-MM-DD del pase. */
+  sentOn: string;
+  /** Hora del primer correo del pase (ISO). */
+  startedAt: string;
+  emails: LoggedEmail[];
+  counts: { delivered: number; bad: number; pending: number; failed: number };
+};
+
+/** Agrupa el registro en pases de envío (uno por día: el cron sale una vez al día). */
+export function groupEmailsByRun(log: readonly LoggedEmail[]): SendRun[] {
+  const byDay = new Map<string, SendRun>();
+  for (const email of log) {
+    const run = byDay.get(email.sentOn) ?? {
+      sentOn: email.sentOn,
+      startedAt: email.createdAt,
+      emails: [],
+      counts: { delivered: 0, bad: 0, pending: 0, failed: 0 },
+    };
+    run.emails.push(email);
+    if (email.createdAt < run.startedAt) run.startedAt = email.createdAt;
+    if (email.status === "failed") run.counts.failed += 1;
+    else {
+      const tone = describeDelivery(email.deliveryStatus).tone;
+      if (tone === "ok") run.counts.delivered += 1;
+      else if (tone === "bad") run.counts.bad += 1;
+      else run.counts.pending += 1;
+    }
+    byDay.set(email.sentOn, run);
+  }
+  return [...byDay.values()].sort((a, b) => b.sentOn.localeCompare(a.sentOn));
+}
+
+export type BounceAlert = {
+  playerId: string;
+  playerName: string;
+  sentOn: string;
+  /** Correos a los que se intentó enviar. */
+  recipients: string[];
+  reason: string;
+  /** Correos que tiene ahora la familia. */
+  currentRecipients: string[];
+  /** El correo ya se cambió desde el rebote: le llegará en el próximo aviso. */
+  fixed: boolean;
+};
+
+function sameEmails(a: readonly string[], b: readonly string[]): boolean {
+  const norm = (list: readonly string[]) => [...list].map((e) => e.trim().toLowerCase()).sort().join(",");
+  return norm(a) === norm(b);
+}
+
+/**
+ * Jugadores cuyo ÚLTIMO correo no llegó (rebote, spam, bloqueo o fallo al enviar). Si después
+ * se le envió otro que no ha fallado, deja de salir.
+ */
+export function findBounceAlerts(
+  rows: readonly LogRow[],
+  currentEmails: ReadonlyMap<string, readonly string[]>,
+): BounceAlert[] {
+  const latest = new Map<string, LogRow>();
+  for (const row of rows) {
+    const prev = latest.get(row.player_id);
+    if (!prev || row.created_at > prev.created_at) latest.set(row.player_id, row);
+  }
+
+  const alerts: BounceAlert[] = [];
+  for (const row of latest.values()) {
+    const failed = row.status === "failed";
+    const delivery = describeDelivery(row.delivery_status);
+    if (!failed && delivery.tone !== "bad") continue;
+    const current = [...(currentEmails.get(row.player_id) ?? [])];
+    alerts.push({
+      playerId: row.player_id,
+      playerName: row.player_name,
+      sentOn: row.sent_on,
+      recipients: row.recipients,
+      reason: failed ? (row.error ?? "No se pudo enviar") : delivery.label,
+      currentRecipients: current,
+      fixed: current.length > 0 && !sameEmails(current, row.recipients),
+    });
+  }
+  return alerts.sort((a, b) => Number(a.fixed) - Number(b.fixed) || b.sentOn.localeCompare(a.sentOn));
+}

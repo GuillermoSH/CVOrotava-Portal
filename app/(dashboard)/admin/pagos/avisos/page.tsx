@@ -1,28 +1,21 @@
-import { RemindersPageClient } from "@/components/payments/RemindersPageClient";
+import { RemindersControl } from "@/components/payments/RemindersControl";
 import { RuntimePage } from "@/components/shared/RuntimePage";
 import { requirePaymentsWriteAccess } from "@/lib/payments/auth";
 import { getReminderConfig } from "@/lib/payments/reminders/config";
-import { buildReminderPreview } from "@/lib/payments/reminders/run";
+import { buildReminderControl } from "@/lib/payments/reminders/control";
 
-function todayKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
+// Consultar a Resend por muchos correos puede tardar: se deja el máximo del plan.
+export const maxDuration = 60;
 
 async function RemindersContent() {
   await requirePaymentsWriteAccess();
 
   const config = getReminderConfig();
-  const today = new Date();
-  const initial = await buildReminderPreview({ today });
+  const control = await buildReminderControl();
 
   return (
-    <RemindersPageClient
-      initialDate={todayKey(today)}
-      initialPlans={initial.plans}
-      initialOwing={initial.owing}
+    <RemindersControl
+      control={control}
       instructions={config.instructions}
       status={{
         emailConfigured: config.emailConfigured,

@@ -3,14 +3,23 @@ import "server-only";
 import { dbErrorMessage } from "@/lib/clothing/repository/helpers";
 import { getReminderConfig } from "@/lib/payments/reminders/config";
 import {
+  findBounceAlerts,
+  groupEmailsByRun,
   groupLogByEmail,
   nextReminder,
+  type BounceAlert,
   type LogRow,
   type LoggedEmail,
   type NextReminder,
+  type SendRun,
 } from "@/lib/payments/reminders/control-logic";
 import { firstEmailProblem } from "@/lib/payments/reminders/email-quality";
-import { listOwing, planReminders, type ReminderKind } from "@/lib/payments/reminders/plan";
+import {
+  listOwing,
+  planReminders,
+  type OwingPlayer,
+  type ReminderKind,
+} from "@/lib/payments/reminders/plan";
 import { countEmailsSentOn, listContactEmails } from "@/lib/payments/reminders/repository";
 import { loadFeeRows } from "@/lib/payments/reminders/run";
 
@@ -51,6 +60,12 @@ export type ReminderControl = {
   lastRunAt: string | null;
   debtors: DebtorControl[];
   log: LoggedEmail[];
+  /** Pases de envío (uno por día), del más reciente al más antiguo. */
+  runs: SendRun[];
+  /** Jugadores cuyo último correo no llegó. */
+  bounces: BounceAlert[];
+  /** Todos los que deben algo vencido (base de la lista para WhatsApp). */
+  owing: OwingPlayer[];
   /** false = falta aplicar la migración de entregas. */
   hasDeliveryColumn: boolean;
 };
@@ -98,7 +113,9 @@ export async function buildReminderControl(today: Date = new Date()): Promise<Re
     .filter((r) => r.status === "sent")
     .map((r) => ({ player_id: r.player_id, kind: r.kind, sent_on: r.sent_on }));
   const dueIds = new Set(planReminders({ rows, today, history }).map((p) => p.playerId));
-  const emails = await listContactEmails(db, owing.map((o) => o.playerId));
+  const emails = await listContactEmails(db, [
+    ...new Set([...owing.map((o) => o.playerId), ...logRows.map((r) => r.player_id)]),
+  ]);
   const monthPrefix = todayKey.slice(0, 7);
 
   const debtors: DebtorControl[] = owing.map((o) => {
@@ -143,6 +160,9 @@ export async function buildReminderControl(today: Date = new Date()): Promise<Re
     lastRunAt: logRows[0]?.created_at ?? null,
     debtors,
     log,
+    runs: groupEmailsByRun(log),
+    bounces: findBounceAlerts(logRows, emails),
+    owing,
     hasDeliveryColumn,
   };
 }
