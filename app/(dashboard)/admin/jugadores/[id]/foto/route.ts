@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { requireRosterWriteAccess } from "@/lib/roster/auth";
 import {
   avatarObjectPath,
+  PLAYER_PHOTO_THUMB_SIDE,
   PLAYER_PHOTOS_BUCKET,
   playerPhotoDownloadFilename,
 } from "@/lib/roster/player-photo";
@@ -20,7 +21,10 @@ export async function GET(
   await requireRosterWriteAccess();
 
   const { id } = await context.params;
-  const inline = new URL(request.url).searchParams.get("inline") === "1";
+  const searchParams = new URL(request.url).searchParams;
+  // Miniatura del listado: también es vista previa (avatar), pero reducida.
+  const thumb = searchParams.get("thumb") === "1";
+  const inline = thumb || searchParams.get("inline") === "1";
   if (!UUID_RE.test(id)) {
     return new NextResponse("Foto no encontrada", { status: 404 });
   }
@@ -42,6 +46,29 @@ export async function GET(
   }
 
   const source = Buffer.from(await data.arrayBuffer());
+
+  // Miniatura: ~3 KB en vez de los ~100 KB del avatar (una por fila del listado).
+  // Caché corta + revalidación: si cambia la foto, la lista la refresca enseguida.
+  if (thumb) {
+    let small: Buffer;
+    try {
+      small = await sharp(source)
+        .resize(PLAYER_PHOTO_THUMB_SIDE, PLAYER_PHOTO_THUMB_SIDE, { fit: "cover" })
+        .webp({ quality: 70 })
+        .toBuffer();
+    } catch {
+      return new NextResponse("No se pudo reducir la foto", { status: 500 });
+    }
+    return new NextResponse(new Uint8Array(small), {
+      status: 200,
+      headers: {
+        "Content-Type": "image/webp",
+        "Content-Disposition": "inline",
+        "Cache-Control": "private, max-age=300, stale-while-revalidate=86400",
+        "Content-Length": String(small.byteLength),
+      },
+    });
+  }
 
   // Preview inline: WebP ligero con cache privada corta. Descarga: PNG (federación).
   if (inline) {

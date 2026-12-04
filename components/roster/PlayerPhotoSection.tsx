@@ -101,8 +101,16 @@ export function PlayerPhotoSection({
     setPreviewLoading(Boolean(previewSrc) && !previewImgRef.current?.complete);
   }, [previewSrc]);
 
+  // Mientras llega la foto grande se pinta la miniatura del listado (suele estar ya en la caché
+  // del navegador): la foto aparece al instante y gana nitidez al cargar. Tras subir una foto
+  // nueva (cacheKey > 0) la miniatura cacheada sería la antigua: ahí se queda el loader.
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const thumbSrc =
+    hasPhoto && cacheKey === 0 && !thumbFailed ? playerPhotoRoute(playerId, { thumb: true }) : null;
+  const showThumb = Boolean(thumbSrc) && previewLoading;
+
   const busy = pending || uploading || openingCrop;
-  const showLoader = busy || (Boolean(previewSrc) && previewLoading);
+  const showLoader = busy || (Boolean(previewSrc) && previewLoading && !thumbSrc);
   const statusLabel = uploading
     ? "Guardando foto…"
     : openingCrop
@@ -298,7 +306,7 @@ export function PlayerPhotoSection({
             disabled={busy && !hasPhoto}
             onClick={openViewer}
             className={cn(
-              "relative flex min-w-0 max-w-72 flex-1 items-center justify-center overflow-hidden md:w-full md:max-w-64 md:flex-none rounded-xl border border-[var(--club-border)] bg-[var(--club-surface-2)]",
+              "relative flex min-w-0 max-w-72 flex-1 items-center justify-center overflow-hidden md:w-64 md:max-w-full md:flex-none rounded-xl border border-[var(--club-border)] bg-[var(--club-surface-2)]",
               "aspect-square touch-manipulation transition-[box-shadow,transform] active:scale-[0.98]",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               !busy && "hover:ring-2 hover:ring-[color-mix(in_srgb,var(--club-brand)_35%,transparent)]",
@@ -306,14 +314,28 @@ export function PlayerPhotoSection({
             aria-busy={showLoader || undefined}
             aria-label="Ver foto a tamaño grande"
           >
+            {showThumb && thumbSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element -- route auth
+              <img
+                src={thumbSrc}
+                alt=""
+                aria-hidden
+                className="absolute inset-0 size-full scale-105 object-cover blur-[2px]"
+                onError={() => setThumbFailed(true)}
+              />
+            ) : null}
             {/* eslint-disable-next-line @next/next/no-img-element -- route auth */}
             <img
               ref={previewImgRef}
               src={previewSrc}
               alt=""
               className={cn(
-                "size-full object-cover transition-opacity duration-200",
-                previewLoading || uploading ? "opacity-40" : "opacity-100",
+                "relative size-full object-cover transition-opacity duration-300",
+                uploading || (previewLoading && !showThumb)
+                  ? "opacity-40"
+                  : previewLoading
+                    ? "opacity-0"
+                    : "opacity-100",
               )}
               onLoad={() => setPreviewLoading(false)}
               onError={() => setPreviewLoading(false)}
@@ -340,7 +362,7 @@ export function PlayerPhotoSection({
         ) : (
           <div
             className={cn(
-              "relative flex min-w-0 max-w-72 flex-1 items-center justify-center overflow-hidden md:w-full md:max-w-64 md:flex-none rounded-xl border border-[var(--club-border)] bg-[var(--club-surface-2)]",
+              "relative flex min-w-0 max-w-72 flex-1 items-center justify-center overflow-hidden md:w-64 md:max-w-full md:flex-none rounded-xl border border-[var(--club-border)] bg-[var(--club-surface-2)]",
               "aspect-square",
             )}
             aria-busy={showLoader || undefined}

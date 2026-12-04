@@ -21,6 +21,7 @@ import {
   type PlayerSortDir,
 } from "@/lib/roster/player-filters";
 import type { RosterDb } from "@/lib/roster/repository/client";
+import { idSearchKeys, looksLikeIdSearch, matchesIdSearch } from "@/lib/roster/player-search";
 import { getCurrentSeason } from "@/lib/season";
 import { normalizeSearchText } from "@/lib/text/search";
 import type {
@@ -36,7 +37,7 @@ const PLAYER_DETAIL_SELECT =
 
 /** Listado admin — sin medical/nationality/photo_path/etc. */
 const PLAYER_LIST_SELECT =
-  "id, full_name, first_name, last_name, birth_date, team_id, season, is_active, gender, dni, license_completed, registration_papers_received, docs_delivered_to_family, docs_delivered_at, photo_taken, photo_consent, in_whatsapp_group, pays_extended_monthly, pays_as_senior, jersey_number, address_street_type, address_street, address_number, address_door, address_postal_code, address_municipality, address_province, birth_country, team:teams(id, name, category, gender, season)";
+  "id, full_name, first_name, last_name, birth_date, team_id, season, is_active, gender, dni, license_completed, registration_papers_received, docs_delivered_to_family, docs_delivered_at, photo_taken, photo_consent, photo_path, in_whatsapp_group, pays_extended_monthly, pays_as_senior, jersey_number, address_street_type, address_street, address_number, address_door, address_postal_code, address_municipality, address_province, birth_country, team:teams(id, name, category, gender, season)";
 
 /** Contactos embebidos: teléfono/email principal sin una segunda consulta. */
 const CONTACTS_EMBED = "contacts:player_contacts(phone, email, is_primary)";
@@ -94,7 +95,12 @@ function checklistNeedsInMemory(checklists: ChecklistFilter[] | undefined): bool
 }
 
 function needsInMemoryPaging(filters: ListPlayersPageFilters): boolean {
-  return checklistNeedsInMemory(filters.checklists) || (filters.genders?.length ?? 0) > 0;
+  return (
+    checklistNeedsInMemory(filters.checklists) ||
+    (filters.genders?.length ?? 0) > 0 ||
+    // Teléfono/DNI: «empieza por» sobre contactos y documento (sin tope de ids en la URL).
+    looksLikeIdSearch(filters.query ?? "")
+  );
 }
 
 export type PlayerContactInput = {
@@ -152,6 +158,45 @@ function listSelect(filters: ListPlayersPageFilters): string {
   )}, ${CONTACTS_EMBED}`;
 }
 
+/**
+ * Jugadores de la temporada cuyo DNI o algún teléfono de contacto contiene la búsqueda,
+ * comparando solo dígitos/letras (el formato guardado varía: espacios, guiones, +34…).
+ */
+async function findPlayerIdsByIdSearch(
+  db: RosterDb,
+  season: string,
+  query: string | undefined,
+): Promise<Set<string>> {
+  const keys = idSearchKeys(query?.trim() ?? "");
+  if (!keys.phone && !keys.document) return new Set();
+
+  const [byDocument, byPhone] = await Promise.all([
+    keys.document
+      ? db.from("players").select("id, dni").eq("season", season).not("dni", "is", null)
+      : null,
+    keys.phone
+      ? db
+          .from("player_contacts")
+          .select("player_id, phone, player:players!inner(season)")
+          .eq("player.season", season)
+          .not("phone", "is", null)
+      : null,
+  ]);
+  if (byDocument?.error) throw new Error(dbErrorMessage(byDocument.error));
+  if (byPhone?.error) throw new Error(dbErrorMessage(byPhone.error));
+
+  const ids = new Set<string>();
+  for (const row of (byDocument?.data ?? []) as { id: string; dni: string | null }[]) {
+    if (matchesIdSearch({ phone: null, document: keys.document }, { dni: row.dni })) ids.add(row.id);
+  }
+  for (const row of (byPhone?.data ?? []) as { player_id: string; phone: string | null }[]) {
+    if (matchesIdSearch({ phone: keys.phone, document: null }, { phones: [row.phone] })) {
+      ids.add(row.player_id);
+    }
+  }
+  return ids;
+}
+
 function applyListFilters(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   query: any,
@@ -205,7 +250,9 @@ function applyListFilters(
       .replace(/[%_,.()]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
-    if (escaped) {
+    // Con dígitos es teléfono o DNI: se filtra en memoria por el principio (`listPlayersPage`);
+    // `search_text` también lleva el DNI y con «contiene» sacaría números intermedios.
+    if (!looksLikeIdSearch(search) && escaped) {
       q = q.ilike("search_text", `%${escaped}%`);
     }
   }
@@ -284,7 +331,11 @@ export async function listPlayersPage(
   }
 
   // "Todos", género m/f, o facetas que requieren post-filtro.
-  const { data, error } = await applyListFilters(db.from("players").select(select), season, filters)
+  const { data, error } = await applyListFilters(
+    db.from("players").select(select),
+    season,
+    filters,
+  )
     .order("first_name", { ascending })
     .order("last_name", { ascending })
     .order("id", { ascending: true });
@@ -305,6 +356,11 @@ export async function listPlayersPage(
       const effective = player.gender ?? player.team?.gender ?? null;
       return effective !== null && genders.includes(effective);
     });
+  }
+
+  if (looksLikeIdSearch(filters.query ?? "")) {
+    const ids = await findPlayerIdsByIdSearch(db, season, filters.query);
+    players = players.filter((player) => ids.has(player.id));
   }
 
   const total = players.length;
@@ -341,7 +397,11 @@ export async function listPlayerNavRows(
   const needsTeam = (filters.categories?.length ?? 0) > 0;
   const select = `id, first_name, last_name, full_name${needsTeam ? ", team:teams!inner(category)" : ""}`;
 
-  const { data, error } = await applyListFilters(db.from("players").select(select), season, filters)
+  const { data, error } = await applyListFilters(
+    db.from("players").select(select),
+    season,
+    filters,
+  )
     .order("first_name", { ascending })
     .order("last_name", { ascending })
     .order("id", { ascending: true });

@@ -15,6 +15,11 @@ import { Select } from "@/components/club/Select";
 import { ClothingBottomSheet } from "@/components/clothing/ClothingBottomSheet";
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { MobileStickyActionBar } from "@/components/layout/MobileStickyActionBar";
+import {
+  AltaPendienteMark,
+  PlayerPhotoThumb,
+  SpecialFeeTags,
+} from "@/components/roster/PlayerListCells";
 import { PlayersBulkBar } from "@/components/roster/PlayersBulkBar";
 import { QuickAddPlayerSheet } from "@/components/roster/QuickAddPlayerSheet";
 import { WhatsAppGlyph } from "@/components/shared/WhatsAppGlyph";
@@ -28,6 +33,7 @@ import {
 import { listWhatsAppPlayersAction } from "@/lib/actions/roster/whatsapp-players";
 import { markInWhatsappGroup } from "@/lib/roster/whatsapp";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
+import { isoToEsDate } from "@/lib/roster/dates";
 import { appRoutes } from "@/lib/constants";
 import {
   formatPlayerName,
@@ -338,6 +344,7 @@ export function PlayersPageClient({
   subtitle,
   initialFilters,
   matriculaPaidPlayerIds: _matriculaPaidPlayerIds = [],
+  exemptPlayerIds = [],
 }: {
   players: PlayerListItem[];
   total: number;
@@ -353,10 +360,13 @@ export function PlayersPageClient({
   initialFilters?: PlayerFilterState;
   /** SSR filtra «Sin matrícula»; el cliente ya no lo usa en la tabla. */
   matriculaPaidPlayerIds?: string[];
+  /** Exentos de pagos de la temporada (columna «Cuota»; vacío para entrenadores). */
+  exemptPlayerIds?: string[];
 }) {
   void _matriculaPaidPlayerIds;
   const router = useRouter();
   const pathname = usePathname();
+  const exemptIds = useMemo(() => new Set(exemptPlayerIds), [exemptPlayerIds]);
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialFilters?.query ?? "");
   const [facets, setFacets] = useState<PlayerFacet[]>(() => initialFilters?.facets ?? []);
@@ -1086,7 +1096,7 @@ export function PlayersPageClient({
               ) : null}
             </div>
 
-            {/* Desktop — identity + phone + etiquetas de alta */}
+            {/* Desktop — foto + identidad (aviso de alta) + DNI + nacimiento + teléfono + cuota */}
             <div className="club-table-wrap hidden md:block">
               <table className="club-table">
                 <thead>
@@ -1096,9 +1106,15 @@ export function PlayersPageClient({
                         <span className="sr-only">Seleccionar</span>
                       </th>
                     ) : null}
+                    <th className="w-12">
+                      <span className="sr-only">Foto</span>
+                    </th>
                     <SortableNameHeader sortDir={sortDir} onToggle={toggleSortDir} />
+                    <th className="w-[7.5rem]">DNI</th>
+                    <th className="w-[7.5rem]">Nacimiento</th>
                     <th className="w-[9.5rem]">Teléfono</th>
-                    <th>Alta</th>
+                    {/* Los entrenadores no ven nada económico. */}
+                    {canWrite ? <th>Cuota</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -1116,17 +1132,31 @@ export function PlayersPageClient({
                         </td>
                       ) : null}
                       <td>
-                        <Link
-                          href={playerDetailHref(player.id, filterState, detailPaging)}
-                          className="club-table__primary min-w-0 hover:underline"
-                        >
-                          {formatPlayerName(player)}
-                        </Link>
+                        <PlayerPhotoThumb player={player} canLoad={canWrite} />
+                      </td>
+                      <td>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Link
+                            href={playerDetailHref(player.id, filterState, detailPaging)}
+                            className="club-table__primary min-w-0 truncate hover:underline"
+                          >
+                            {formatPlayerName(player)}
+                          </Link>
+                          <AltaPendienteMark player={player} />
+                        </div>
                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {player.team?.name ?? "Sin equipo"}
                           {player.clothing_size ? ` · ${formatClothingSize(player.clothing_size)}` : null}
                           {!player.is_active ? " · Baja" : null}
                         </p>
+                      </td>
+                      <td className="text-sm tabular-nums">
+                        {player.dni ?? <span className="text-muted-foreground">—</span>}
+                      </td>
+                      <td className="text-sm tabular-nums">
+                        {isoToEsDate(player.birth_date) || (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td>
                         {player.primary_phone ? (
@@ -1140,15 +1170,11 @@ export function PlayersPageClient({
                           <span className="text-sm text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td>
-                        <PlayerChecklistTags
-                          player={player}
-                          canWrite={canWrite}
-                          pending={pending}
-                          togglingKey={togglingKey}
-                          onToggle={(field) => toggleField(player, field)}
-                        />
-                      </td>
+                      {canWrite ? (
+                        <td>
+                          <SpecialFeeTags player={player} exempt={exemptIds.has(player.id)} />
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>

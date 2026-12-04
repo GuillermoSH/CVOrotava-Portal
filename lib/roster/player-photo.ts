@@ -21,7 +21,14 @@ export function playerPhotoDownloadFilename(player: {
   return `${sanitize(player.last_name)}_${sanitize(player.first_name)}.png`;
 }
 
-export function playerPhotoRoute(playerId: string, opts?: { inline?: boolean }): string {
+/** Lado (px) de la miniatura del listado; se pinta a 32 px (nitidez en pantallas 2x/3x). */
+export const PLAYER_PHOTO_THUMB_SIDE = 96;
+
+export function playerPhotoRoute(
+  playerId: string,
+  opts?: { inline?: boolean; thumb?: boolean },
+): string {
   const base = `/admin/jugadores/${playerId}/foto`;
+  if (opts?.thumb) return `${base}?thumb=1`;
   return opts?.inline ? `${base}?inline=1` : base;
 }
