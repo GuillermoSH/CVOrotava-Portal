@@ -1,6 +1,7 @@
 /**
  * Checklist de alta en orden operativo:
- * 1) entregamos docs → 2) vuelven rellenos → 3) foto → 4) licencia.
+ * 1) entregamos docs → 2) vuelven rellenos → 3) foto → 4) licencia canaria →
+ * 5) licencia española (obligatoria; último paso del alta de la temporada).
  * WhatsApp va aparte (no entra en «Alta completa»).
  */
 export const PLAYER_CHECKLIST_FIELDS = [
@@ -8,6 +9,7 @@ export const PLAYER_CHECKLIST_FIELDS = [
   "registration_papers_received",
   "photo_taken",
   "license_completed",
+  "spanish_license_completed",
 ] as const;
 
 export type PlayerChecklistField = (typeof PLAYER_CHECKLIST_FIELDS)[number];
@@ -20,11 +22,27 @@ export const PLAYER_LIST_TOGGLE_FIELDS = [
 
 export type PlayerListToggleField = (typeof PLAYER_LIST_TOGGLE_FIELDS)[number];
 
+/** Lo que se puede marcar / desmarcar en lote: los toggles del listado + autoriza fotos. */
+export const PLAYER_BULK_FIELDS = [...PLAYER_LIST_TOGGLE_FIELDS, "photo_consent"] as const;
+
+export type PlayerBulkField = (typeof PLAYER_BULK_FIELDS)[number];
+
+export const PLAYER_BULK_FIELD_LABELS: Record<PlayerBulkField, string> = {
+  docs_delivered_to_family: "Docs entregados",
+  registration_papers_received: "Papeles recibidos",
+  photo_taken: "Foto hecha",
+  license_completed: "Licencia canaria",
+  spanish_license_completed: "Licencia española",
+  in_whatsapp_group: "En grupo WhatsApp",
+  photo_consent: "Autoriza fotos",
+};
+
 export const PLAYER_CHECKLIST_LABELS: Record<PlayerListToggleField, string> = {
   docs_delivered_to_family: "Docs",
   registration_papers_received: "Papeles",
   photo_taken: "Foto",
-  license_completed: "Licencia",
+  license_completed: "Lic. canaria",
+  spanish_license_completed: "Lic. española",
   in_whatsapp_group: "WA",
 };
 
@@ -32,7 +50,8 @@ export const PLAYER_CHECKLIST_LONG_LABELS: Record<PlayerListToggleField, string>
   docs_delivered_to_family: "Docs entregados",
   registration_papers_received: "Papeles recibidos",
   photo_taken: "Foto",
-  license_completed: "Licencia",
+  license_completed: "Licencia canaria",
+  spanish_license_completed: "Licencia española",
   in_whatsapp_group: "En grupo WhatsApp",
 };
 
@@ -41,6 +60,7 @@ export type PlayerOnboardingInput = {
   docs_delivered_to_family: boolean;
   photo_taken: boolean;
   license_completed: boolean;
+  spanish_license_completed: boolean;
   docs_delivered_at?: string | null;
 };
 

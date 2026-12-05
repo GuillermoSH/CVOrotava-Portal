@@ -1,6 +1,7 @@
 "use server";
 
 import { getCachedPaidMatriculaIds } from "@/lib/payments/cached-payments";
+import { getNotesFilterContext } from "@/lib/roster/cached";
 import { requireRosterWriteAccess } from "@/lib/roster/auth";
 import {
   buildPlayersCsv,
@@ -58,13 +59,14 @@ export async function exportPlayersCsvAction(
       const matriculaPaidPlayerIds = needsMatricula
         ? new Set(await getCachedPaidMatriculaIds(season))
         : undefined;
+      const notesContext = await getNotesFilterContext(filters.checklists, true);
       const page = await listPlayersPage(db, {
         season,
         page: 1,
         pageSize: 0,
         sortDir: "asc",
         filters,
-        context: { matriculaPaidPlayerIds },
+        context: { matriculaPaidPlayerIds, ...notesContext },
       });
       ids = page.players.map((player) => player.id);
       if (ids.length === 0) {

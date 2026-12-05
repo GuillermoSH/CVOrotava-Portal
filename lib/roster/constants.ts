@@ -177,3 +177,19 @@ export function formatPlayerName(player: { first_name: string; last_name: string
   const composed = `${player.first_name} ${player.last_name}`.trim();
   return composed || player.full_name;
 }
+
+/** Largo máximo de una anotación de jugador (también lo limita la tabla `player_notes`). */
+export const PLAYER_NOTE_MAX_LENGTH = 2000;
+
+/** Tipo de registro en las anotaciones del jugador. */
+export const PLAYER_NOTE_KINDS = ["note", "incident"] as const;
+export type PlayerNoteKind = (typeof PLAYER_NOTE_KINDS)[number];
+
+export const PLAYER_NOTE_KIND_LABELS: Record<PlayerNoteKind, string> = {
+  note: "Anotación",
+  incident: "Incidencia",
+};
+
+export function isPlayerNoteKind(value: unknown): value is PlayerNoteKind {
+  return typeof value === "string" && (PLAYER_NOTE_KINDS as readonly string[]).includes(value);
+}

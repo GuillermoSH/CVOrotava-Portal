@@ -21,6 +21,7 @@ function samplePlayer(overrides: Partial<PlayerWithDetails> = {}): PlayerWithDet
     gender: "female",
     dni: "12345678Z",
     license_completed: true,
+    spanish_license_completed: false,
     registration_papers_received: true,
     docs_delivered_to_family: true,
     docs_delivered_at: "2026-09-01T12:00:00.000Z",

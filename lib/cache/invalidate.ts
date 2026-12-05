@@ -9,6 +9,7 @@ import {
   clothingProductsTag,
   paymentFeesTag,
   paymentsTag,
+  playerNotesTag,
   playerTag,
   rosterSeasonTag,
 } from "@/lib/cache/tags";
@@ -66,6 +67,13 @@ export function invalidateRoster(season?: string) {
 
 export function invalidatePlayer(playerId: string) {
   updateTag(playerTag(playerId));
+  revalidatePath(appRoutes.players.detail(playerId));
+  revalidatePath("/admin/jugadores", "layout");
+}
+
+/** Anotaciones de un jugador: su ficha y el filtro «Con anotaciones» del listado. */
+export function invalidatePlayerNotes(playerId: string) {
+  updateTag(playerNotesTag());
   revalidatePath(appRoutes.players.detail(playerId));
   revalidatePath("/admin/jugadores", "layout");
 }

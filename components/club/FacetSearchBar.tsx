@@ -22,6 +22,11 @@ export type FacetField = {
   key: string;
   label: string;
   options: FacetFieldOption[];
+  /**
+   * Filtro de una sola opción: se pinta como un botón que se activa y desactiva (sin
+   * desplegable). Usa la primera opción.
+   */
+  toggle?: boolean;
 };
 
 type FacetSearchBarProps = {
@@ -144,7 +149,9 @@ function FilterPill({
           aria-expanded={open}
           aria-controls={popoverId}
           className={cn(
-            "inline-flex min-h-9 min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full pl-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            // El borde lo pone el contenedor (min-h-9 en total): el botón ocupa lo de dentro, para
+            // que mida lo mismo que los filtros de un solo botón (TogglePill).
+            "inline-flex min-h-[calc(2.25rem-2px)] min-w-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-full pl-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             active ? "pr-1.5" : "pr-2.5",
           )}
         >
@@ -204,6 +211,34 @@ function FilterPill({
   );
 }
 
+function TogglePill({
+  option,
+  active,
+  onToggle,
+}: {
+  option: FacetFieldOption;
+  active: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex min-h-9 max-w-full cursor-pointer touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        active
+          ? "border-[color-mix(in_srgb,var(--club-brand)_35%,transparent)] bg-[var(--club-brand-soft)] text-brand"
+          : "border-[var(--club-border)] bg-[var(--club-surface-2)] text-foreground hover:bg-[var(--club-surface-hover)]",
+      )}
+    >
+      {active ? <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden /> : null}
+      <span className="truncate">{option.label}</span>
+      {option.count !== undefined ? <CountPill count={option.count} /> : null}
+    </button>
+  );
+}
+
 export function FacetSearchBar({
   query,
   onQueryChange,
@@ -251,19 +286,35 @@ export function FacetSearchBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {fields.map((field) => (
-          <FilterPill
-            key={field.key}
-            field={field}
-            selected={facets.filter((f) => f.key === field.key)}
-            open={openKey === field.key}
-            onOpenChange={(next) => setOpenKey(next ? field.key : null)}
-            onToggle={(option) =>
-              onToggleFacet({ key: field.key, value: option.value, label: option.label })
-            }
-            onClearGroup={() => onRemoveGroup(field.key)}
-          />
-        ))}
+        {fields.map((field) => {
+          const option = field.options[0];
+          if (field.toggle && option) {
+            return (
+              <TogglePill
+                key={field.key}
+                option={option}
+                active={facets.some((f) => f.key === field.key && f.value === option.value)}
+                onToggle={() => {
+                  setOpenKey(null);
+                  onToggleFacet({ key: field.key, value: option.value, label: option.label });
+                }}
+              />
+            );
+          }
+          return (
+            <FilterPill
+              key={field.key}
+              field={field}
+              selected={facets.filter((f) => f.key === field.key)}
+              open={openKey === field.key}
+              onOpenChange={(next) => setOpenKey(next ? field.key : null)}
+              onToggle={(option) =>
+                onToggleFacet({ key: field.key, value: option.value, label: option.label })
+              }
+              onClearGroup={() => onRemoveGroup(field.key)}
+            />
+          );
+        })}
         {hasFilters ? (
           <button
             type="button"

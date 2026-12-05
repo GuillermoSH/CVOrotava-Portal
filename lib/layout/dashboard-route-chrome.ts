@@ -17,6 +17,9 @@ export type DashboardSkeletonKind =
   | "products"
   | "clothing-products"
   | "payments"
+  | "fees"
+  | "reminders"
+  | "serigraphy"
   | "control"
   | "control-overdue"
   | "control-matricula"
@@ -98,7 +101,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
       title: "Tarifas",
       subtitle: "Matrícula, equipación, pago único y mensualidades por temporada y categoría.",
       back: { href: appRoutes.payments.list, label: "Pagos" },
-      skeleton: "products",
+      skeleton: "fees",
     };
   }
 
@@ -150,7 +153,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
       title: "Avisos de pago",
       subtitle: "Qué correos no han llegado, la lista para WhatsApp y cada envío a las familias.",
       back: { href: appRoutes.payments.list, label: "Pagos" },
-      skeleton: "products",
+      skeleton: "reminders",
     };
   }
 
@@ -159,7 +162,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
       title: "Control de avisos",
       subtitle: "Qué se ha enviado, qué ha rebotado, quién no tiene destino y cuándo toca el siguiente aviso.",
       back: { href: appRoutes.payments.reminders, label: "Avisos de pago" },
-      skeleton: "products",
+      skeleton: "reminders",
     };
   }
 
@@ -203,7 +206,7 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
       title: "Serigrafía",
       subtitle: "Qué falta por personalizar, qué está fuera y qué ha vuelto.",
       sticky: true,
-      skeleton: "warehouse",
+      skeleton: "serigraphy",
     };
   }
 

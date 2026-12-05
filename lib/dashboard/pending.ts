@@ -77,13 +77,20 @@ export function buildPendingGroups({
   const playerItems: PendingItem[] = [
     {
       id: "license",
-      label: "Licencia federativa sin completar",
+      label: "Licencia canaria sin completar",
       count: licenseMissing,
       detail:
         licenseBlocked > 0
           ? `${plural(licenseBlocked, "bloqueada", "bloqueadas")} por papeles o foto`
           : "Con papeles y foto ya recibidos",
       href: checklistHref("missing_license"),
+    },
+    {
+      id: "spanish-license",
+      label: "Licencia española sin completar",
+      count: count((p) => !p.spanish_license_completed),
+      detail: "Último paso del alta",
+      href: checklistHref("missing_spanish_license"),
     },
     {
       id: "papers",

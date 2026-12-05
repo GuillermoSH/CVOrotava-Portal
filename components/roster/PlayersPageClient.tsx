@@ -8,9 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 
 import { Badge } from "@/components/club/Badge";
 import { ConfirmDialog } from "@/components/club/ConfirmDialog";
-import { FacetSearchBar, type FacetField } from "@/components/club/FacetSearchBar";
+import { FacetSearchBar, type FacetChip, type FacetField } from "@/components/club/FacetSearchBar";
 import { Pagination } from "@/components/club/Pagination";
-import { SegmentedControl } from "@/components/club/SegmentedControl";
 import { Select } from "@/components/club/Select";
 import { ClothingBottomSheet } from "@/components/clothing/ClothingBottomSheet";
 import { DashboardPage } from "@/components/layout/DashboardPage";
@@ -20,11 +19,17 @@ import {
   PlayerPhotoThumb,
   SpecialFeeTags,
 } from "@/components/roster/PlayerListCells";
-import { PlayersBulkBar } from "@/components/roster/PlayersBulkBar";
+import {
+  PLAYER_BULK_FEE_LABELS,
+  PlayersBulkBar,
+  PlayersBulkTools,
+  type PlayerBulkFeeMode,
+} from "@/components/roster/PlayersBulkBar";
 import { QuickAddPlayerSheet } from "@/components/roster/QuickAddPlayerSheet";
 import { WhatsAppGlyph } from "@/components/shared/WhatsAppGlyph";
 import {
   bulkSetPlayersActiveAction,
+  bulkSetPlayersFeeModeAction,
   bulkSetPlayersTeamAction,
   bulkUpdatePlayerChecklistAction,
   deletePlayersAction,
@@ -36,6 +41,7 @@ import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { isoToEsDate } from "@/lib/roster/dates";
 import { appRoutes } from "@/lib/constants";
 import {
+  appliesExtendedMonthlyFee,
   formatPlayerName,
   formatTeamCategory,
   TEAM_CATEGORIES,
@@ -48,14 +54,17 @@ import {
   getPlayerOnboardingStatus,
   isDocsDeliveryDateRelevant,
   PLAYER_CHECKLIST_LABELS,
+  PLAYER_BULK_FIELD_LABELS,
   PLAYER_CHECKLIST_LONG_LABELS,
   PLAYER_LIST_TOGGLE_FIELDS,
+  type PlayerBulkField,
   type PlayerListToggleField,
 } from "@/lib/roster/onboarding";
 import {
+  CHECKLIST_FACET_GROUPS,
   CHECKLIST_FILTER_LABELS,
-  CHECKLIST_FILTER_ORDER,
   formatFacetValueLabel,
+  PLAYER_FACET_GROUP_LABELS,
   playerDetailHref,
   playerListSearchEqual,
   PLAYER_LIST_PAGE_SIZES,
@@ -68,6 +77,7 @@ import {
   type PlayerFacet,
   type PlayerFacetKey,
   type PlayerFilterState,
+  type PlayerStatusFilter,
   type PlayerListPageSize,
   type PlayerListPagingState,
   type PlayerSortDir,
@@ -107,13 +117,23 @@ const PlayersWhatsAppSheet = dynamic(
 );
 
 type BulkIntent = {
-  field: PlayerListToggleField;
+  field: PlayerBulkField;
   value: boolean;
 };
 
 type BulkActiveIntent = {
   is_active: boolean;
 };
+
+/** Filtros que dependen de datos que solo ven admin y manager (pagos, anotaciones). */
+const ADMIN_ONLY_CHECKLISTS = new Set<string>(["missing_matricula", "has_notes", "has_incidents"]);
+
+/** Botón «Solo bajas» de la barra de filtros (no es faceta: cambia `statusFilter`). */
+const STATUS_FIELD_KEY = "status";
+const ONLY_INACTIVE_LABEL = "Solo bajas";
+
+/** Filtros de la barra tras Equipo, en este orden. Los de una sola opción son botones. */
+const VISIBLE_CHECKLIST_GROUPS = ["alta", "photo", "whatsapp", "records"] as const;
 
 const PAGE_SIZE_OPTIONS = [
   { value: 25, label: "25" },
@@ -370,7 +390,7 @@ export function PlayersPageClient({
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(initialFilters?.query ?? "");
   const [facets, setFacets] = useState<PlayerFacet[]>(() => initialFilters?.facets ?? []);
-  const [statusFilter, setStatusFilter] = useState<"active" | "all">(
+  const [statusFilter, setStatusFilter] = useState<PlayerStatusFilter>(
     initialFilters?.statusFilter ?? "active",
   );
   const [pagePlayers, setPagePlayers] = useState(players);
@@ -391,7 +411,7 @@ export function PlayersPageClient({
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
   const [bulkMoveTeamId, setBulkMoveTeamId] = useState("");
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
-  const [bulkMarkMode, setBulkMarkMode] = useState(true);
+  const [feeIntent, setFeeIntent] = useState<PlayerBulkFeeMode | null>(null);
   const [togglingKey, setTogglingKey] = useState<string | null>(null);
   const [savedScroll] = useState<PlayerListScrollState | null>(() =>
     readPlayerListScroll({
@@ -568,23 +588,39 @@ export function PlayersPageClient({
   );
 
   const facetFields: FacetField[] = useMemo(() => {
-    return [
-      {
-        key: "category",
-        label: "Categoría",
-        options: TEAM_CATEGORIES.map((category) => ({
-          value: category,
-          label: formatTeamCategory(category),
-        })),
-      },
-      {
-        key: "gender",
-        label: "Género",
-        options: TEAM_GENDERS.map((gender) => ({
-          value: gender,
-          label: TEAM_GENDER_LABELS[gender as TeamGender],
-        })),
-      },
+    const checklistField = (key: keyof typeof CHECKLIST_FACET_GROUPS): FacetField => ({
+      key,
+      label: PLAYER_FACET_GROUP_LABELS[key],
+      options: CHECKLIST_FACET_GROUPS[key]
+        .filter((filter) => canWrite || !ADMIN_ONLY_CHECKLISTS.has(filter))
+        .map((filter) => ({ value: filter, label: CHECKLIST_FILTER_LABELS[filter] })),
+      // «Alta incompleta», «No autoriza fotos», «Sin WhatsApp»: un botón.
+      toggle: key !== "checklist" && CHECKLIST_FACET_GROUPS[key].length === 1,
+    });
+    // Categoría, género y «Pendiente» ya no tienen desplegable: solo salen si llegan activos
+    // por un enlace (p. ej. los pendientes del inicio), para poder verlos y quitarlos.
+    const active = (key: PlayerFacetKey) => facets.some((facet) => facet.key === key);
+
+    const categoryField: FacetField = {
+      key: "category",
+      label: "Categoría",
+      options: TEAM_CATEGORIES.map((category) => ({
+        value: category,
+        label: formatTeamCategory(category),
+      })),
+    };
+    const genderField: FacetField = {
+      key: "gender",
+      label: "Género",
+      options: TEAM_GENDERS.map((gender) => ({
+        value: gender,
+        label: TEAM_GENDER_LABELS[gender as TeamGender],
+      })),
+    };
+
+    const fields: (FacetField | null)[] = [
+      active("category") ? categoryField : null,
+      active("gender") ? genderField : null,
       {
         key: "team",
         label: "Equipo",
@@ -596,19 +632,28 @@ export function PlayersPageClient({
           { value: TEAM_FACET_NONE, label: "Sin equipo" },
         ],
       },
-      {
-        key: "checklist",
-        label: "Alta",
-        // "Sin matrícula" depende de payments, con SELECT solo para admin/manager (RLS).
-        options: CHECKLIST_FILTER_ORDER.filter(
-          (filter) => canWrite || filter !== "missing_matricula",
-        ).map((filter) => ({
-          value: filter,
-          label: CHECKLIST_FILTER_LABELS[filter],
-        })),
-      },
+      ...VISIBLE_CHECKLIST_GROUPS.map(checklistField),
+      active("checklist") ? checklistField("checklist") : null,
+      showBajasToggle || statusFilter === "inactive"
+        ? {
+            key: STATUS_FIELD_KEY,
+            label: "Bajas",
+            toggle: true,
+            options: [{ value: "inactive", label: ONLY_INACTIVE_LABEL, count: inactiveCount }],
+          }
+        : null,
     ];
-  }, [cascadedTeams, canWrite]);
+    return fields.filter((field): field is FacetField => field !== null && field.options.length > 0);
+  }, [cascadedTeams, canWrite, facets, showBajasToggle, statusFilter, inactiveCount]);
+
+  // El botón «Solo bajas» se pinta como activo con una faceta sintética.
+  const barFacets = useMemo<FacetChip[]>(
+    () =>
+      statusFilter === "inactive"
+        ? [...facets, { key: STATUS_FIELD_KEY, value: "inactive", label: ONLY_INACTIVE_LABEL }]
+        : facets,
+    [facets, statusFilter],
+  );
 
   const pageIds = useMemo(() => pagePlayers.map((player) => player.id), [pagePlayers]);
 
@@ -623,6 +668,11 @@ export function PlayersPageClient({
   }, [pageIds]);
 
   function handleToggleFacet(chip: { key: string; value: string }) {
+    // «Solo bajas» no es una faceta: cambia el estado (activos / bajas) de la lista.
+    if (chip.key === STATUS_FIELD_KEY) {
+      setStatusFilter((prev) => (prev === "inactive" ? "active" : "inactive"));
+      return;
+    }
     const key = chip.key as PlayerFacetKey;
     setFacets((prev) => {
       const next = togglePlayerFacet(prev, {
@@ -635,12 +685,17 @@ export function PlayersPageClient({
   }
 
   function handleRemoveFacetGroup(key: string) {
+    if (key === STATUS_FIELD_KEY) {
+      setStatusFilter("active");
+      return;
+    }
     setFacets((prev) => reconcileTeamFacet(removePlayerFacet(prev, key as PlayerFacetKey), teams));
   }
 
   function handleClearFilters() {
     setQuery("");
     setFacets([]);
+    if (statusFilter === "inactive") setStatusFilter("active");
   }
 
   const allPageSelected =
@@ -715,7 +770,7 @@ export function PlayersPageClient({
     });
   }
 
-  function requestBulk(field: PlayerListToggleField, value: boolean) {
+  function requestBulk(field: PlayerBulkField, value: boolean) {
     if (selectedCount === 0) return;
     setBulkIntent({ field, value });
   }
@@ -750,8 +805,39 @@ export function PlayersPageClient({
       }
       appToast.success(
         value
-          ? `${PLAYER_CHECKLIST_LONG_LABELS[field]} marcado en ${result.updated ?? ids.length} jugadores`
-          : `${PLAYER_CHECKLIST_LONG_LABELS[field]} desmarcado en ${result.updated ?? ids.length} jugadores`,
+          ? `${PLAYER_BULK_FIELD_LABELS[field]} marcado en ${result.updated ?? ids.length} jugadores`
+          : `${PLAYER_BULK_FIELD_LABELS[field]} desmarcado en ${result.updated ?? ids.length} jugadores`,
+      );
+    });
+  }
+
+  /** Ampliada y sénior solo existen en categorías base: los demás seleccionados se omiten. */
+  const feeSkippedCount = useMemo(() => {
+    if (!feeIntent || feeIntent === "standard") return 0;
+    return pagePlayers.filter(
+      (player) =>
+        selected.has(player.id) && !(player.team && appliesExtendedMonthlyFee(player.team.category)),
+    ).length;
+  }, [feeIntent, pagePlayers, selected]);
+
+  function confirmFee() {
+    if (!feeIntent || selectedCount === 0) return;
+    const mode = feeIntent;
+    const ids = [...selected];
+    startTransition(async () => {
+      const result = await bulkSetPlayersFeeModeAction({ player_ids: ids, mode });
+      if (!result.ok) {
+        appToast.error(result.error);
+        return;
+      }
+      setFeeIntent(null);
+      setSelected(new Set());
+      const n = result.updated;
+      appToast.success(
+        `${PLAYER_BULK_FEE_LABELS[mode]} en ${n} jugador${n === 1 ? "" : "es"}`,
+        result.skipped > 0
+          ? `${result.skipped} sin cambiar: sénior, aficionados o sin equipo`
+          : undefined,
       );
     });
   }
@@ -852,7 +938,7 @@ export function PlayersPageClient({
   const bulkDeleteTitle = `Eliminar ${selectedCount} jugador${selectedCount === 1 ? "" : "es"}`;
 
   const bulkTitle = bulkIntent
-    ? `${bulkIntent.value ? "Marcar" : "Desmarcar"} ${PLAYER_CHECKLIST_LABELS[bulkIntent.field].toLowerCase()} en ${selectedCount} jugador${selectedCount === 1 ? "" : "es"}`
+    ? `${bulkIntent.value ? "Marcar" : "Desmarcar"} «${PLAYER_BULK_FIELD_LABELS[bulkIntent.field]}» en ${selectedCount} jugador${selectedCount === 1 ? "" : "es"}`
     : "";
 
   const listPager = (
@@ -962,7 +1048,7 @@ export function PlayersPageClient({
           <FacetSearchBar
             query={query}
             onQueryChange={setQuery}
-            facets={facets}
+            facets={barFacets}
             fields={facetFields}
             onToggleFacet={handleToggleFacet}
             onRemoveGroup={handleRemoveFacetGroup}
@@ -971,11 +1057,18 @@ export function PlayersPageClient({
             className="md:min-w-0 md:flex-1"
           />
           {showBajasToggle ? (
-            <label className="flex min-h-11 cursor-pointer items-center gap-2.5 md:mt-1 md:min-h-8 md:shrink-0 md:px-1">
+            <label
+              className={cn(
+                "flex min-h-11 cursor-pointer items-center gap-2.5 md:mt-1 md:min-h-8 md:shrink-0 md:px-1",
+                statusFilter === "inactive" && "cursor-default opacity-50",
+              )}
+              title={statusFilter === "inactive" ? "Con «Solo bajas» ya se ven solo las bajas" : undefined}
+            >
               <input
                 type="checkbox"
                 className="size-4 shrink-0 rounded border-[var(--club-border)] accent-brand"
-                checked={statusFilter === "all"}
+                checked={statusFilter !== "active"}
+                disabled={statusFilter === "inactive"}
                 onChange={(e) => setStatusFilter(e.target.checked ? "all" : "active")}
               />
               <span className="text-sm font-medium text-foreground">
@@ -1080,8 +1173,6 @@ export function PlayersPageClient({
                   selectedInactiveCount={selectedInactiveCount}
                   pending={pending}
                   canDelete={canDelete}
-                  bulkMarkMode={bulkMarkMode}
-                  onBulkMarkModeChange={setBulkMarkMode}
                   onClearSelection={() => setSelected(new Set())}
                   onDeactivate={() => setBulkActiveIntent({ is_active: false })}
                   onReactivate={() => setBulkActiveIntent({ is_active: true })}
@@ -1092,6 +1183,7 @@ export function PlayersPageClient({
                     setExportOpen(true);
                   }}
                   onRequestBulk={requestBulk}
+                  onRequestFee={setFeeIntent}
                 />
               ) : null}
             </div>
@@ -1256,8 +1348,6 @@ export function PlayersPageClient({
           selectedInactiveCount={selectedInactiveCount}
           pending={pending}
           canDelete={canDelete}
-          bulkMarkMode={bulkMarkMode}
-          onBulkMarkModeChange={setBulkMarkMode}
           onClearSelection={() => setSelected(new Set())}
           onDeactivate={() => setBulkActiveIntent({ is_active: false })}
           onReactivate={() => setBulkActiveIntent({ is_active: true })}
@@ -1268,6 +1358,7 @@ export function PlayersPageClient({
             setExportOpen(true);
           }}
           onRequestBulk={requestBulk}
+          onRequestFee={setFeeIntent}
           onMoreActions={() => setMoreActionsOpen(true)}
         />
       ) : canWrite ? (
@@ -1335,13 +1426,37 @@ export function PlayersPageClient({
         description={
           bulkIntent
             ? bulkIntent.value
-              ? `Se marcará «${PLAYER_CHECKLIST_LONG_LABELS[bulkIntent.field]}» en los jugadores seleccionados.`
-              : `Se desmarcará «${PLAYER_CHECKLIST_LONG_LABELS[bulkIntent.field]}» en los jugadores seleccionados.`
+              ? `Se marcará «${PLAYER_BULK_FIELD_LABELS[bulkIntent.field]}» en los jugadores seleccionados.`
+              : `Se desmarcará «${PLAYER_BULK_FIELD_LABELS[bulkIntent.field]}» en los jugadores seleccionados.`
             : undefined
         }
         confirmLabel={bulkIntent?.value ? "Marcar" : "Desmarcar"}
         pending={pending}
         onConfirm={confirmBulk}
+      />
+
+      <ConfirmDialog
+        open={feeIntent !== null}
+        onClose={() => {
+          if (!pending) setFeeIntent(null);
+        }}
+        title={
+          feeIntent
+            ? `${PLAYER_BULK_FEE_LABELS[feeIntent]} en ${selectedCount} jugador${selectedCount === 1 ? "" : "es"}`
+            : ""
+        }
+        description={
+          feeIntent === "standard"
+            ? "Dejarán de tener cuota ampliada o de pagar como sénior. Las cuotas pendientes se recalculan."
+            : `Solo en categorías base (minivoley a júnior); se quita cualquier otra cuota especial.${
+                feeSkippedCount > 0
+                  ? ` ${feeSkippedCount} de los seleccionados son de sénior, aficionados o no tienen equipo y no cambiarán.`
+                  : ""
+              }`
+        }
+        confirmLabel="Aplicar"
+        pending={pending}
+        onConfirm={confirmFee}
       />
 
       <ConfirmDialog
@@ -1368,8 +1483,9 @@ export function PlayersPageClient({
           if (!pending) setBulkDeleteOpen(false);
         }}
         title={bulkDeleteTitle}
-        description="Borrado definitivo: se eliminan ficha, contactos y foto. Los pagos anotados se conservan sin jugador. No se puede deshacer."
+        description="Borrado definitivo: se eliminan ficha, contactos y foto. Los pagos anotados se conservan sin jugador. No se puede deshacer. Si solo dejan el club, mejor «Dar de baja»."
         confirmLabel="Eliminar definitivamente"
+        requireText="ELIMINAR"
         destructive
         pending={pending}
         onConfirm={confirmBulkDelete}
@@ -1413,34 +1529,21 @@ export function PlayersPageClient({
         open={moreActionsOpen}
         onClose={() => setMoreActionsOpen(false)}
         title="Más acciones"
-        description={`Checklist en ${selectedCount} jugador${selectedCount === 1 ? "" : "es"} seleccionados.`}
+        description={`Checklist y cuota de ${selectedCount} jugador${selectedCount === 1 ? "" : "es"} seleccionado${selectedCount === 1 ? "" : "s"}.`}
       >
         <div className="flex flex-col gap-3">
-          <SegmentedControl
-            aria-label="Acción en lote"
-            value={bulkMarkMode ? "mark" : "unmark"}
-            onChange={(value) => setBulkMarkMode(value === "mark")}
-            options={[
-              { value: "mark", label: "Marcar" },
-              { value: "unmark", label: "Desmarcar" },
-            ]}
+          <PlayersBulkTools
+            layout="stacked"
+            pending={pending}
+            onRequestBulk={(field, mark) => {
+              setMoreActionsOpen(false);
+              requestBulk(field, mark);
+            }}
+            onRequestFee={(mode) => {
+              setMoreActionsOpen(false);
+              setFeeIntent(mode);
+            }}
           />
-          <div className="flex flex-col gap-1.5">
-            {PLAYER_LIST_TOGGLE_FIELDS.map((field) => (
-              <button
-                key={field}
-                type="button"
-                className="btn-secondary min-h-11 w-full justify-start text-sm"
-                disabled={pending}
-                onClick={() => {
-                  setMoreActionsOpen(false);
-                  requestBulk(field, bulkMarkMode);
-                }}
-              >
-                {PLAYER_CHECKLIST_LABELS[field]}
-              </button>
-            ))}
-          </div>
         </div>
       </ClothingBottomSheet>
 

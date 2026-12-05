@@ -25,3 +25,8 @@ export function rosterSeasonTag(season: string): string {
 export function playerTag(id: string): string {
   return `roster:player:${id}`;
 }
+
+/** Qué jugadores tienen anotaciones (filtro «Con anotaciones» del listado). */
+export function playerNotesTag(): string {
+  return "roster:notes";
+}

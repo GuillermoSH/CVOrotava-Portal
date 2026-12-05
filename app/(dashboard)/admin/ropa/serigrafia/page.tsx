@@ -40,7 +40,7 @@ export default function ClothingSerigraphyPage({
   searchParams: Promise<{ order?: string }>;
 }) {
   return (
-    <RuntimePage kind="warehouse">
+    <RuntimePage kind="serigraphy">
       <ClothingSerigraphyContent searchParams={searchParams} />
     </RuntimePage>
   );

@@ -42,7 +42,7 @@ export default function FeeTariffsPage({
   searchParams: Promise<{ season?: string | string[] }>;
 }) {
   return (
-    <RuntimePage kind="products">
+    <RuntimePage kind="fees">
       <FeeTariffsContent searchParams={searchParams} />
     </RuntimePage>
   );

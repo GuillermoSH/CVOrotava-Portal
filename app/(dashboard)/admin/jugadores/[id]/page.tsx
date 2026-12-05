@@ -5,6 +5,7 @@ import { PlayerClothingSection } from "@/components/clothing/PlayerClothingSecti
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { PlayerForm } from "@/components/roster/PlayerForm";
 import { PlayerNeighborNav } from "@/components/roster/PlayerNeighborNav";
+import { PlayerNotesHighlight, PlayerNotesSection } from "@/components/roster/PlayerNotesSection";
 import { PlayerReminderHistory } from "@/components/roster/PlayerReminderHistory";
 import { RuntimePage } from "@/components/shared/RuntimePage";
 import { Bone } from "@/components/shared/skeletons";
@@ -14,6 +15,7 @@ import {
   enrichPlayerClothing,
 } from "@/lib/clothing/snapshots";
 import { requireRosterReadAccess } from "@/lib/roster/auth";
+import { getNotesFilterContext } from "@/lib/roster/cached";
 import { getCachedPaidMatriculaIds } from "@/lib/payments/cached-payments";
 import { getExemption } from "@/lib/payments/repository/exemptions";
 import {
@@ -95,11 +97,12 @@ async function PlayerDetailContent({
         needsMatricula && canWrite
           ? new Set(await getCachedPaidMatriculaIds(season))
           : undefined;
+      const notesContext = await getNotesFilterContext(listFilters.checklists, canWrite);
       return getPlayerNavigationItems({
         season,
         sortDir: urlState.sortDir,
         filters: listFilters,
-        context: { matriculaPaidPlayerIds },
+        context: { matriculaPaidPlayerIds, ...notesContext },
       });
     })(),
     // Los entrenadores no ven nada económico.
@@ -136,12 +139,24 @@ async function PlayerDetailContent({
               />
             ) : undefined
           }
+          notice={
+            canWrite ? (
+              <Suspense fallback={null}>
+                <PlayerNotesHighlight playerId={id} />
+              </Suspense>
+            ) : undefined
+          }
           exemption={
             canWrite
               ? { playerId: id, season: exemptionSeason, current: exemption, canEdit: canDelete }
               : null
           }
         >
+          {canWrite ? (
+            <Suspense fallback={null}>
+              <PlayerNotesSection playerId={id} role={role} />
+            </Suspense>
+          ) : null}
           {canWrite ? (
             <Suspense fallback={null}>
               <PlayerReminderHistory playerId={id} />
