@@ -3,14 +3,26 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
+import { ClothingBoard } from "@/components/clothing/ClothingBoardNav";
 import { useDashboardNavigation } from "@/components/layout/DashboardNavigation";
 import { useDashboardChromeOverride } from "@/components/layout/DashboardPage";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { DashboardBodySkeleton, PlayersPendingToolbar } from "@/components/shared/skeletons";
+import {
+  AdminPendingActions,
+  FeesPendingActions,
+  RemindersPendingActions,
+  DashboardBodySkeleton,
+  PlayersPendingToolbar,
+} from "@/components/shared/skeletons";
+import { appRoutes } from "@/lib/constants";
 import {
   getDashboardFrameClassName,
   getDashboardRouteChrome,
 } from "@/lib/layout/dashboard-route-chrome";
+
+function isClothingPath(pathname: string) {
+  return pathname === appRoutes.clothing.hub || pathname.startsWith(`${appRoutes.clothing.hub}/`);
+}
 
 export function DashboardMain({ children }: { children: React.ReactNode }) {
   const { pathname, visiblePath, navigating, showPending } = useDashboardNavigation();
@@ -30,6 +42,12 @@ export function DashboardMain({ children }: { children: React.ReactNode }) {
       ? activeOverride.actions
       : routeChrome?.skeleton === "players" ? (
         <PlayersPendingToolbar />
+      ) : routeChrome?.skeleton === "admin" ? (
+        <AdminPendingActions />
+      ) : routeChrome?.skeleton === "fees" ? (
+        <FeesPendingActions />
+      ) : routeChrome?.skeleton === "reminders" ? (
+        <RemindersPendingActions />
       ) : routeChrome?.action ? (
           <div className="clothing-toolbar hidden md:flex">
             <Link href={routeChrome.action.href} className="btn-primary">
@@ -61,7 +79,14 @@ export function DashboardMain({ children }: { children: React.ReactNode }) {
             <PageHeader title={title} subtitle={subtitle} back={back} actions={actions} topActions={topActions} />
           ) : null}
           {showPending ? (
-            <DashboardBodySkeleton kind={routeChrome?.skeleton} action={routeChrome?.action} />
+            isClothingPath(chromePath) ? (
+              // El skeleton sustituye también al layout de ropa: se repinta su marco para que el circuito no parpadee.
+              <ClothingBoard pathname={chromePath}>
+                <DashboardBodySkeleton kind={routeChrome?.skeleton} action={routeChrome?.action} />
+              </ClothingBoard>
+            ) : (
+              <DashboardBodySkeleton kind={routeChrome?.skeleton} action={routeChrome?.action} />
+            )
           ) : (
             children
           )}

@@ -29,7 +29,7 @@ async function RemindersContent() {
 
 export default function RemindersPage() {
   return (
-    <RuntimePage kind="products">
+    <RuntimePage kind="reminders">
       <RemindersContent />
     </RuntimePage>
   );

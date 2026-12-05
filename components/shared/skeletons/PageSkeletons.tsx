@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Plus, Search } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
+import { buttonClassName } from "@/components/club/Button";
 import { Input } from "@/components/club/Input";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/club/Card";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/club/Card";
 import {
   Table,
   TableBody,
@@ -16,9 +17,11 @@ import {
   TableRow,
 } from "@/components/club/Table";
 import { ControlSubnav, type ControlSection } from "@/components/payments/control/shared";
-import { Bone, FilterChipRow, FilterChipsSkeleton, FormFieldBone, ListCardBone, SearchBone } from "@/components/shared/Bone";
+import { Bone, FilterChipRow, FormFieldBone, ListCardBone } from "@/components/shared/Bone";
+import { foldCardClass } from "@/components/shared/FoldCard";
 import { appRoutes } from "@/lib/constants";
 import { INVENTORY_STATUS_LABELS } from "@/lib/clothing/constants";
+import { FEE_AUDIENCES, FEE_AUDIENCE_LABELS } from "@/lib/payments/fees";
 import type { DashboardRouteChrome, DashboardSkeletonKind } from "@/lib/layout/dashboard-route-chrome";
 import { cn } from "@/lib/utils";
 
@@ -67,30 +70,6 @@ function FormSection({
       </div>
       {children}
     </section>
-  );
-}
-
-function AdminMetricCard({
-  title,
-  helper,
-  chart,
-}: {
-  title: string;
-  helper: string;
-  chart?: boolean;
-}) {
-  return (
-    <Card size="sm" className="flex h-full flex-col">
-      <CardHeader className="gap-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <CardTitle className="text-sm font-semibold">{title}</CardTitle>
-          <span className="text-xs text-muted-foreground">{helper}</span>
-        </div>
-      </CardHeader>
-      <CardContent className="pt-0">
-        {chart ? <Bone className="mx-auto size-32 rounded-full" /> : <Bone className="h-12 w-20 rounded-md" />}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -156,6 +135,37 @@ function ListRowBone({ twoLineValue = false }: { twoLineValue?: boolean }) {
   );
 }
 
+/** Campo con su etiqueta real (no espera datos) y el control en hueso. */
+function LabeledFieldBone({ label, className }: { label: string; className?: string }) {
+  return (
+    <div className={cn("flex flex-col gap-1.5", className)}>
+      <span className="text-sm font-medium text-foreground">{label}</span>
+      <Bone className="h-11 w-full rounded-lg" />
+    </div>
+  );
+}
+
+/** Botón ya pintado pero inerte hasta que llega la página. */
+function InertButton({
+  children,
+  variant = "secondary",
+  className,
+}: {
+  children: ReactNode;
+  variant?: "primary" | "secondary";
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(buttonClassName({ variant }), "pointer-events-none", className)}
+      aria-disabled
+      tabIndex={-1}
+    >
+      {children}
+    </span>
+  );
+}
+
 function SectionHeading({ title, hint }: { title: string; hint?: ReactNode }) {
   return (
     <div>
@@ -169,7 +179,35 @@ function SectionHeading({ title, hint }: { title: string; hint?: ReactNode }) {
 function AdminBody() {
   return (
     <div className="flex flex-col gap-8">
-      <KpiStripBone labels={["Cobrado esta temporada", "Vencido sin cobrar", "Altas completas", "Ropa en el almacén"]} />
+      {/* El inicio ya no lleva cifras de dinero (viven en Control económico): solo altas y ropa. */}
+      <KpiStripBone labels={["Altas completas", "Ropa en el almacén"]} />
+      {/* Tareas del día (`HomeWhatsappTasks`): tres jugadores con el mensaje ya redactado. */}
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Avisar hoy por WhatsApp</h2>
+          <Bone className="my-0.5 h-4 w-[30rem] max-w-full" />
+        </div>
+        <ul className={cn(foldCardClass, "divide-y divide-[var(--club-border)]")}>
+          {Array.from({ length: 3 }, (_, i) => (
+            <li key={i} className="flex flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <span className="flex min-w-0 flex-col gap-1.5">
+                <span className="flex items-center gap-2">
+                  <Bone className="h-4 w-44" />
+                  <Bone className="h-3 w-24" />
+                </span>
+                <Bone className="h-3 w-64 max-w-full" />
+                <Bone className="h-3 w-52 max-w-full" />
+              </span>
+              {/* Abrir WhatsApp · Copiar · Marcar avisado (botones `sm`). */}
+              <span className="flex shrink-0 flex-wrap gap-2">
+                <Bone className="h-8 w-32 rounded-lg" />
+                <Bone className="h-8 w-20 rounded-lg" />
+                <Bone className="h-8 w-32 rounded-lg" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
       <section className="flex flex-col gap-3">
         <SectionHeading
           title="Por hacer"
@@ -296,53 +334,318 @@ function PaymentsBody() {
         </div>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Bone className="h-11 w-full rounded-lg sm:max-w-xs" />
-        <Bone className="h-11 w-52 rounded-lg" />
-        <Bone className="h-5 w-36" />
+        <StaticSearchInput placeholder="Buscar jugador…" className="sm:max-w-xs" />
+        <span className="flex w-fit items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Fecha de cobro</span>
+          <Bone className="h-11 w-36 rounded-lg" />
+        </span>
+        <span className="flex w-fit items-center gap-2 text-sm">
+          <CheckboxBone />
+          Solo con pendiente
+        </span>
       </div>
-      <div className="glass-panel flex min-h-0 flex-1 flex-col gap-0 overflow-hidden !p-0">
-        <div className="flex items-center gap-3 border-b border-[var(--club-border)] px-4 py-3">
-          <Bone className="size-4 shrink-0" />
-          <Bone className="h-4 w-32" />
-          <div className="ml-auto flex gap-3">
-            {Array.from({ length: 6 }, (_, i) => (
-              <Bone key={i} className="hidden h-4 w-14 sm:block" />
-            ))}
-          </div>
-        </div>
-        {Array.from({ length: 11 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 border-b border-[var(--club-border)] px-4 py-3 last:border-b-0">
-            <Bone className="size-4 shrink-0" />
-            <span className="flex flex-col gap-1.5">
-              <Bone className="h-4 w-40" />
-              <Bone className="h-3 w-20" />
-            </span>
-            <div className="ml-auto flex gap-3">
-              {Array.from({ length: 6 }, (_, c) => (
-                <Bone key={c} className="hidden h-6 w-14 rounded-md sm:block" />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
+      <PaymentMatrixBone />
     </div>
   );
 }
+
+/** Columnas de la matriz: las fija la tarifa de la temporada (matrícula, equipación, pago único y meses). */
+const PAY_MATRIX_COLUMNS = 12;
+
+function CheckboxBone({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn("inline-block size-4 shrink-0 rounded border border-[var(--club-border)] align-middle", className)}
+      aria-hidden
+    />
+  );
+}
+
+/** Misma tabla que `PaymentMatrix` (clases `pay-matrix`): cabecera y pie fijos, filas a la altura de las celdas reales. */
+function PaymentMatrixBone() {
+  return (
+    <div className="pay-matrix-wrap" aria-hidden>
+      <table className="pay-matrix">
+        <thead>
+          <tr>
+            <th scope="col" className="pay-matrix__player pay-matrix__corner">
+              <CheckboxBone className="mr-2.5" />
+              <span>Jugador</span>
+            </th>
+            {Array.from({ length: PAY_MATRIX_COLUMNS }, (_, i) => (
+              <th key={i} scope="col" className="pay-matrix__col">
+                <Bone className="mx-auto h-3 w-9" />
+              </th>
+            ))}
+            <th scope="col" className="pay-matrix__col pay-matrix__col--other">
+              Otro cobro
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: 14 }, (_, row) => (
+            <tr key={row}>
+              <th scope="row" className="pay-matrix__player">
+                <CheckboxBone className="mr-2.5" />
+                <span className="pay-matrix__player-text gap-1">
+                  <Bone className="h-4 w-40" />
+                  <Bone className="h-3 w-24" />
+                </span>
+              </th>
+              {Array.from({ length: PAY_MATRIX_COLUMNS + 1 }, (_, col) => (
+                <td key={col} className="pay-matrix__cell">
+                  <Bone className="h-11 w-full min-w-[3.25rem] rounded-[var(--radius-sm)]" />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row" className="pay-matrix__player pay-matrix__foot-label">
+              Cobrado
+            </th>
+            {Array.from({ length: PAY_MATRIX_COLUMNS + 1 }, (_, i) => (
+              <td key={i} className="pay-matrix__foot">
+                <Bone className="mx-auto h-4 w-10" />
+              </td>
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+/** Buscador simple ya pintado (sin datos que esperar), inerte hasta que llega la página. */
+function StaticSearchInput({ placeholder, className }: { placeholder: string; className?: string }) {
+  return (
+    <Input
+      type="search"
+      readOnly
+      tabIndex={-1}
+      placeholder={placeholder}
+      aria-hidden
+      className={cn("min-h-11", className)}
+    />
+  );
+}
+
+/** Tarifas: por categoría una tarjeta plegable (abierta) con su resumen y una fila por línea, como `FeeTariffsPageClient`. */
+const FEE_SKELETON_LINES: Record<(typeof FEE_AUDIENCES)[number], number> = { base: 3, senior: 2, aficionados: 1 };
+
+function FeesBody() {
+  return (
+    <div className="flex flex-col gap-4">
+      {FEE_AUDIENCES.map((audience) => (
+        <section key={audience} className={foldCardClass}>
+          <div className="flex items-center gap-2 pr-2">
+            <div className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 px-3.5 py-2.5">
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-foreground">{FEE_AUDIENCE_LABELS[audience]}</span>
+                <Bone className="mt-1 h-3 w-40" />
+              </span>
+            </div>
+            <InertButton className="btn-sm border-transparent bg-transparent shadow-none">
+              <Plus className="size-4" aria-hidden />
+              Añadir línea
+            </InertButton>
+          </div>
+          <div className="divide-y divide-[var(--club-border)] border-t border-[var(--club-border)]">
+            {Array.from({ length: FEE_SKELETON_LINES[audience] }, (_, i) => (
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 px-3.5 py-2.5">
+                <span className="flex min-w-0 flex-col gap-1.5">
+                  <Bone className="h-4 w-36" />
+                  <Bone className="h-3 w-52 max-w-full" />
+                </span>
+                <Bone className="h-4 w-12" />
+                <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** Selector de temporada de la cabecera de Tarifas mientras carga (las opciones dependen de los datos). */
+export function FeesPendingActions() {
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Temporada</span>
+      <Bone className="h-9 w-32 rounded-lg" />
+    </div>
+  );
+}
+
+/** Botón «Comprobar entregas» de la cabecera de Avisos mientras carga (inerte hasta tener la página). */
+export function RemindersPendingActions() {
+  return <InertButton className="min-h-10">Comprobar entregas</InertButton>;
+}
+
+/** Fila de tarjeta plegada (`FoldCard`): título y resumen. */
+function FoldRowBone({ title, summary }: { title?: string; summary?: string }) {
+  return (
+    <div className="flex min-h-12 items-center gap-2.5 px-3.5 py-2.5">
+      <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground" aria-hidden />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        {title ? <span className="font-semibold text-foreground">{title}</span> : <Bone className="h-4 w-44" />}
+        {summary ? <span className="text-xs text-muted-foreground">{summary}</span> : <Bone className="h-3 w-32" />}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Avisos de pago (una sola página, como `RemindersControl`): correos que no llegan, lista para WhatsApp,
+ * envíos por pase (el primero abierto) y «Más detalles» plegado.
+ */
+function RemindersBody() {
+  return (
+    <div className="flex flex-col gap-7">
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="section-title">Correos que no llegan</h2>
+          <Bone className="my-0.5 h-4 w-96 max-w-full" />
+        </div>
+        <ul className={cn(foldCardClass, "divide-y divide-[var(--club-border)]")}>
+          {Array.from({ length: 2 }, (_, i) => (
+            <li key={i} className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+              <span className="flex min-w-0 flex-col gap-1.5">
+                <span className="flex items-center gap-2">
+                  <Bone className="h-4 w-40" />
+                  <Bone className="h-5 w-20 rounded-full" />
+                </span>
+                <Bone className="h-3 w-56 max-w-full" />
+              </span>
+              <Bone className="h-4 w-14 shrink-0" />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="section-title">Lista para WhatsApp</h2>
+          <p className="text-sm text-muted-foreground">Quién debe qué a día de hoy, por equipos, para el grupo de entrenadores.</p>
+        </div>
+        <div className={cn(foldCardClass, "flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-3")}>
+          <InertButton variant="primary" className="min-h-10">
+            <Copy className="size-4" aria-hidden />
+            Copiar lista
+          </InertButton>
+          <span className="flex min-h-10 items-center gap-2 text-sm">
+            <CheckboxBone />
+            Solo atrasados
+          </span>
+          <Bone className="h-4 w-24" />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <div>
+          <h2 className="section-title">Envíos</h2>
+          <Bone className="my-0.5 h-4 w-80 max-w-full" />
+        </div>
+        <div className={cn(foldCardClass, "divide-y divide-[var(--club-border)]")}>
+          <div>
+            <FoldRowBone />
+            <ul className="divide-y divide-[var(--club-border)] border-t border-[var(--club-border)]">
+              {Array.from({ length: 3 }, (_, i) => (
+                <li key={i} className="flex flex-col gap-1.5 px-3.5 py-2.5">
+                  <span className="flex items-center justify-between gap-2">
+                    <Bone className="h-4 w-48 max-w-[60%]" />
+                    <Bone className="h-4 w-12" />
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Bone className="h-5 w-16 rounded-full" />
+                    <Bone className="h-5 w-20 rounded-full" />
+                    <Bone className="h-3 w-48 max-w-[40%]" />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <FoldRowBone />
+          <FoldRowBone />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="section-title">Más detalles</h2>
+        <div className={foldCardClass}>
+          <FoldRowBone />
+        </div>
+        <div className={foldCardClass}>
+          <FoldRowBone />
+        </div>
+        <div className={foldCardClass}>
+          <FoldRowBone title="Configuración y simulación" />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Casilla del circuito (misma que `FlowPipeline`): la cifra espera datos, el nombre de la fase no. */
+function FlowCellBone({ tone, label, hint, action = true }: { tone?: string; label?: string; hint?: string; action?: boolean }) {
+  return (
+    <li className={cn("ord-cell", tone)}>
+      <Bone className="h-[22px] w-10" />
+      {label ? <span className="ord-cell__label">{label}</span> : <Bone className="h-3.5 w-20" />}
+      {hint ? <span className="ord-cell__hint">{hint}</span> : null}
+      {/* Mismo alto que el enlace `ord-cell__go` (2.25rem). */}
+      {action ? (
+        <span className="mt-auto flex min-h-9 items-center">
+          <Bone className="h-3 w-20" />
+        </span>
+      ) : null}
+    </li>
+  );
+}
+
+/** Fases del inicio de ropa, en el orden de la página. «Anotadas sin stock» solo sale si las hay. */
+const HUB_STAGES = [
+  { tone: "ord-flow--missing", label: "Por llegar", hint: "En el proveedor" },
+  { tone: "ord-flow--blank", label: "Sin personalizar", hint: "En el club" },
+  { tone: "ord-flow--seri", label: "En serigrafía", hint: "Fuera del club" },
+  { tone: "ord-flow--blank", label: "Por ubicar", hint: "Listas, sin caja" },
+  { tone: "ord-flow--ready", label: "En cajas", hint: "Listas para entregar" },
+];
 
 function HubBody() {
   return (
     <div className="ropa-hub">
       <section className="ropa-circuit ord-panel">
-        <Bone className="h-5 w-44" />
-        <Bone className="h-3 w-72 max-w-full" />
-        <div className="ord-pipe">
-          {Array.from({ length: 6 }, (_, i) => (
-            <Bone key={i} className="h-14 w-full rounded-[var(--radius-md)] md:h-24" />
+        <header className="ropa-circuit__head">
+          <div className="min-w-0">
+            <h2 className="ropa-circuit__title">Circuito de la ropa</h2>
+            <p className="ropa-circuit__hint">
+              Dónde está cada prenda, de todos los pedidos: del proveedor a la caja, y de la caja al jugador.
+            </p>
+          </div>
+          <Link
+            href={appRoutes.clothing.newOrder}
+            className="btn-primary hidden min-h-10 items-center px-5 md:inline-flex"
+          >
+            Nuevo pedido
+          </Link>
+        </header>
+        <ol className="ord-pipe" aria-hidden>
+          {HUB_STAGES.map((stage) => (
+            <FlowCellBone key={stage.label} {...stage} />
           ))}
-        </div>
+        </ol>
       </section>
       <section className="ropa-hub__orders">
-        <Bone className="h-4 w-36" />
+        <div className="ropa-hub__orders-head">
+          <h2 className="ropa-section-label">Pedidos en curso</h2>
+          <Link href={appRoutes.clothing.orders} className="ord-step__go">
+            Todos los pedidos
+          </Link>
+        </div>
         <div className="ropa-hub__order-grid">
           {Array.from({ length: 3 }, (_, i) => (
             <Bone key={i} className="h-36 w-full rounded-[var(--radius-md)]" />
@@ -367,6 +670,23 @@ export function PlayersPendingToolbar() {
         Nuevo jugador
       </Link>
     </div>
+  );
+}
+
+/**
+ * Acciones de la cabecera del inicio mientras carga (las mismas que pinta la página para quien ve pagos).
+ * Son enlaces normales: no dependen de datos.
+ */
+export function AdminPendingActions() {
+  return (
+    <>
+      <Link href={appRoutes.payments.control} className={buttonClassName({ variant: "secondary" })}>
+        Control económico
+      </Link>
+      <Link href={appRoutes.payments.list} className={buttonClassName({ variant: "primary" })}>
+        Registrar pago
+      </Link>
+    </>
   );
 }
 
@@ -437,54 +757,66 @@ function PlayerFormBody({ withBar = false }: { withBar?: boolean }) {
       <div className="grid gap-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10">
         {/* Misma rejilla y tamaños que `PlayerForm` + `PlayerPhotoSection`: sin salto al cargar. */}
         <aside className="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start lg:flex lg:flex-col">
-          <div className={cn(section, "md:gap-2.5")}>
-            <Bone className="h-6 w-28" />
-            <div className="flex items-start justify-center gap-3 md:flex-col md:items-stretch md:justify-start">
-              <Bone className="aspect-square min-w-0 max-w-72 flex-1 rounded-xl md:w-64 md:max-w-full md:flex-none" />
-              <div className="flex flex-none flex-col gap-2 md:w-full md:max-w-64 md:flex-row">
-                <Bone className="size-11 shrink-0 rounded-lg md:h-8 md:w-auto md:flex-1" />
-                <Bone className="size-11 shrink-0 rounded-lg md:h-8 md:w-auto md:flex-1" />
+          {/* La foto solo existe en una ficha ya creada (no en «Nuevo jugador»). */}
+          {withBar ? (
+            <div className={cn(section, "md:gap-2.5")}>
+              <h2 className="section-title">Foto de ficha</h2>
+              <div className="flex items-start justify-center gap-3 md:flex-col md:items-stretch md:justify-start">
+                <Bone className="aspect-square min-w-0 max-w-72 flex-1 rounded-xl md:w-64 md:max-w-full md:flex-none" />
+                <div className="flex flex-none flex-col gap-2 md:w-full md:max-w-64 md:flex-row">
+                  <Bone className="size-11 shrink-0 rounded-lg md:h-8 md:w-auto md:flex-1" />
+                  <Bone className="size-11 shrink-0 rounded-lg md:h-8 md:w-auto md:flex-1" />
+                </div>
               </div>
             </div>
-          </div>
-          <div className={section}>
-            <Bone className="h-6 w-20" />
-            <FormFieldBone />
+          ) : null}
+          <div className={cn(section, "md:border-t-0 md:pt-0 lg:border-t lg:pt-8")}>
+            <h2 className="section-title">Equipo</h2>
+            <LabeledFieldBone label="Equipo principal" />
+            <InertButton className="h-11 min-h-11 w-fit">
+              <Plus className="size-4" aria-hidden />
+              Nuevo equipo
+            </InertButton>
           </div>
         </aside>
         <div className="flex min-w-0 flex-col gap-8">
           <div className={section}>
-            <Bone className="h-6 w-24" />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FormFieldBone />
-              <FormFieldBone />
-              <FormFieldBone />
-              <FormFieldBone />
+            <h2 className="section-title">Identidad</h2>
+            <div className="grid gap-3 sm:grid-cols-2 md:gap-2.5">
+              <LabeledFieldBone label="Nombre *" />
+              <LabeledFieldBone label="Apellidos *" />
+              <LabeledFieldBone label="Fecha de nacimiento *" />
+              <LabeledFieldBone label="DNI / NIE *" />
+              <LabeledFieldBone label="Sexo" />
             </div>
           </div>
           <div className={section}>
-            <Bone className="h-6 w-24" />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FormFieldBone />
-              <FormFieldBone />
-              <FormFieldBone />
-              <FormFieldBone />
+            <h2 className="section-title">Domicilio</h2>
+            <div className="grid gap-3 sm:grid-cols-2 md:gap-2.5">
+              <LabeledFieldBone label="Tipo de vía *" />
+              <LabeledFieldBone label="Vía *" />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-2.5">
+              <LabeledFieldBone label="Número *" />
+              <LabeledFieldBone label="Piso / puerta" />
+              <LabeledFieldBone label="Código postal *" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 md:gap-2.5">
+              <LabeledFieldBone label="Municipio *" />
+              <LabeledFieldBone label="Provincia *" />
             </div>
           </div>
           <div className={section}>
-            <Bone className="h-6 w-36" />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FormFieldBone />
-              <FormFieldBone />
+            <h2 className="section-title">Contacto del jugador</h2>
+            <div className="grid gap-3 sm:grid-cols-2 md:gap-2.5">
+              <LabeledFieldBone label="Teléfono *" />
+              <LabeledFieldBone label="Email *" />
             </div>
           </div>
           <div className={section}>
-            <Bone className="h-6 w-28" />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <FormFieldBone />
-              <FormFieldBone />
-              <FormFieldBone />
-              <FormFieldBone />
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="section-title">Alta federativa</h2>
+              <Bone className="h-6 w-28 rounded-full" />
             </div>
           </div>
         </div>
@@ -493,20 +825,158 @@ function PlayerFormBody({ withBar = false }: { withBar?: boolean }) {
   );
 }
 
+/** Entregas: los tres pasos de `DeliveryForm` tal y como se ven sin jugador elegido, y el historial. */
 function DeliveriesBody() {
   return (
     <div className="flex flex-col gap-8">
-      <FormSection title="Jugador">
-        <FormFieldBone />
-        <FormFieldBone wide />
-      </FormSection>
-      <FormSection title="Prendas" hint="Aún no hay prendas">
-        <div className="clothing-add-card">
-          <Plus className="size-5 text-brand" aria-hidden />
-          <span className="clothing-add-card__label">Añadir prenda del stock</span>
-          <span className="clothing-add-card__hint">Por tipo, nombre o dorsal</span>
+      <div className="dlv">
+        <ol className="dlv-steps">
+          <li className="dlv-step">
+            <span className="dlv-step__num" aria-hidden>
+              1
+            </span>
+            <div className="dlv-step__main">
+              <h2 className="dlv-step__title">¿A quién se entrega?</h2>
+              <Bone className="h-11 w-full rounded-lg" />
+            </div>
+          </li>
+          <li className="dlv-step dlv-step--locked">
+            <span className="dlv-step__num" aria-hidden>
+              2
+            </span>
+            <div className="dlv-step__main">
+              <div className="dlv-step__row">
+                <h2 className="dlv-step__title">¿Qué se lleva?</h2>
+              </div>
+              <p className="dlv-step__hint">Elige primero el jugador: verás lo que tiene previsto y su talla.</p>
+            </div>
+          </li>
+          <li className="dlv-step dlv-step--locked">
+            <span className="dlv-step__num" aria-hidden>
+              3
+            </span>
+            <div className="dlv-step__main">
+              <h2 className="dlv-step__title">Registrar</h2>
+              <details className="dlv-note">
+                <summary>Añadir una nota (opcional)</summary>
+              </details>
+              <div className="dlv-submit">
+                <p className="dlv-step__hint">Falta el jugador.</p>
+                <div className="hidden sm:block">
+                  <InertButton variant="primary" className="min-h-11 opacity-50">
+                    Registrar entrega
+                  </InertButton>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className="ropa-section-heading">Historial</h2>
+          <Bone className="h-3 w-20" />
         </div>
-      </FormSection>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+          {["Jugador", "Temporada", "Tipo", "Prenda", "Dorsal", "Desde", "Hasta"].map((label) => (
+            <LabeledFieldBone key={label} label={label} />
+          ))}
+        </div>
+        <div className="flex flex-col gap-2 md:hidden">
+          {Array.from({ length: 4 }, (_, index) => (
+            <ListCardBone key={index} chips={2} />
+          ))}
+        </div>
+        <div className="hidden md:block">
+          <div className="glass-panel overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {["Fecha", "Tipo", "Jugador", "Prenda", "Talla", "Dorsal", "Uds", "Temp."].map((label) => (
+                    <TableHead key={label}>{label}</TableHead>
+                  ))}
+                  <TableHead className="w-[1%]" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {Array.from({ length: 8 }, (_, row) => (
+                  <TableRow key={row}>
+                    {["w-20", "w-14 rounded-full", "w-40", "w-52", "w-8", "w-6", "w-4", "w-10", "w-24"].map((w, col) => (
+                      <TableCell key={col}>
+                        <Bone className={cn("h-4 rounded-md", w)} />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Serigrafía: tres cifras y los dos paneles (por enviar / en serigrafía) de `SerigraphyPageClient`. */
+function SerigraphyBody() {
+  const panels = [
+    {
+      title: "Por enviar",
+      dot: "ord-flow--blank",
+      hint: "En el club, sin personalizar. Se pueden juntar prendas de varios pedidos.",
+      action: "Preparar envío",
+    },
+    {
+      title: "En serigrafía",
+      dot: "ord-flow--seri",
+      hint: "Marca lo que vuelve: queda listo para entregar y pendiente de ubicar.",
+    },
+  ];
+  return (
+    <div className="ser-page">
+      <dl className="ser-kpis">
+        {["Sin personalizar", "En serigrafía", "Envíos fuera"].map((label) => (
+          <div key={label} className="ser-kpi">
+            <dt>{label}</dt>
+            <dd>
+              <Bone className="h-6 w-10" />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div className="ser-grid">
+        {panels.map((panel) => (
+          <section key={panel.title} className="ser-panel ord-panel">
+            <header className="ser-panel__head">
+              <div className="min-w-0">
+                <h2 className="ser-panel__title">
+                  <span className={cn("ord-flow__dot", panel.dot)} aria-hidden />
+                  {panel.title}
+                  <Bone className="inline-block h-4 w-6 align-middle" />
+                </h2>
+                <p className="ser-panel__hint">{panel.hint}</p>
+              </div>
+              {panel.action ? (
+                <InertButton variant="primary" className="hidden min-h-10 px-5 md:inline-flex">
+                  {panel.action}
+                </InertButton>
+              ) : null}
+            </header>
+            <ul className="flex flex-col gap-2">
+              {Array.from({ length: 3 }, (_, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 border-t border-[var(--ropa-line)] pt-2 first:border-t-0 first:pt-0">
+                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <Bone className="h-4 w-[55%]" />
+                    <Bone className="h-3 w-[35%]" />
+                  </span>
+                  <Bone className="h-7 w-16 shrink-0" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -633,7 +1103,7 @@ function OrdersBody() {
   return (
     <div className="flex flex-col gap-3">
       <StaticRopaSearch placeholder="Buscar referencia, proveedor o prenda" className="mb-0" />
-      <FilterChipRow labels={["Abiertos", "Todos"]} />
+      <FilterChipRow labels={["Abiertos", "Recibidos", "Todos"]} />
       <div className="flex flex-col gap-2.5 md:hidden">
         {Array.from({ length: 4 }, (_, index) => (
           <ListCardBone key={index} chips={2} trailingChip />
@@ -647,18 +1117,33 @@ function OrdersBody() {
                 <TableHead>Referencia</TableHead>
                 <TableHead>Proveedor</TableHead>
                 <TableHead>Estado</TableHead>
-                <TableHead>Líneas</TableHead>
+                <TableHead className="w-[30%]">Llegada</TableHead>
+                <TableHead>Prendas</TableHead>
                 <TableHead>Actualizado</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {Array.from({ length: 5 }, (_, row) => (
                 <TableRow key={row}>
-                  {Array.from({ length: 5 }, (_, col) => (
-                    <TableCell key={col}>
-                      <Bone className={cn("h-4 rounded-md", col === 0 ? "w-24" : "w-16")} />
-                    </TableCell>
-                  ))}
+                  <TableCell>
+                    <Bone className="h-4 w-24" />
+                  </TableCell>
+                  <TableCell>
+                    <Bone className="h-4 w-16" />
+                  </TableCell>
+                  <TableCell>
+                    <Bone className="h-5 w-20 rounded-full" />
+                  </TableCell>
+                  <TableCell>
+                    <Bone className="h-4 w-28" />
+                    <Bone className="mt-1.5 h-1 w-full rounded-full" />
+                  </TableCell>
+                  <TableCell>
+                    <Bone className="h-4 w-28" />
+                  </TableCell>
+                  <TableCell>
+                    <Bone className="h-4 w-20" />
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -692,34 +1177,110 @@ function OrderFormBody() {
   );
 }
 
+/**
+ * Detalle de pedido con la rejilla real (`ord-page`): cabecera con seguimiento y marcador de llegada,
+ * columna lateral (guía y datos) y pestañas. Lo que depende del estado del pedido va en hueso.
+ */
 function OrderDetailBody() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="glass-panel gap-0 !p-0">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-4 sm:px-5 sm:py-5">
-          <Bone className="h-6 w-24 rounded-full" />
-          <Bone className="h-4 w-36 rounded-md" />
+    <div className="ord-page">
+      <section className="ord-hero ord-panel">
+        <div className="ord-hero__top">
+          {/* Móvil: barra de 4 tramos con su texto (como `ord-progress`); escritorio: los 4 pasos en línea. */}
+          <div className="flex min-w-0 flex-1 flex-col gap-2 md:hidden">
+            <div className="grid grid-cols-4 gap-[0.2rem]">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Bone key={i} className="h-1.5 rounded-full" />
+              ))}
+            </div>
+            <Bone className="h-3.5 w-40" />
+          </div>
+          <div className="hidden min-w-0 flex-1 items-center gap-3 md:flex">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Bone key={i} className="h-7 w-full max-w-28 rounded-full" />
+            ))}
+          </div>
+          <div className="ord-hero__actions gap-2">
+            <Bone className="hidden h-10 w-40 rounded-lg md:block" />
+            <Bone className="size-10 rounded-lg md:w-32" />
+          </div>
         </div>
-        <div className="border-t border-[var(--club-border)] px-4 py-4 sm:px-5 sm:py-5">
-          <p className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">Progreso</p>
-          <div className="flex gap-2">
-            {Array.from({ length: 4 }, (_, index) => (
-              <Bone key={index} className="h-8 flex-1 rounded-full" />
+        <section className="ord-score">
+          <div className="ord-score__lead">
+            <p className="ord-score__label">Han llegado</p>
+            <Bone className="mt-1 h-11 w-28" />
+            <Bone className="mt-2.5 h-1 w-full max-w-[13rem] rounded-full" />
+            <Bone className="mt-1.5 h-4 w-32" />
+          </div>
+          <ol className="ord-pipe" aria-hidden>
+            {Array.from({ length: 6 }, (_, i) => (
+              <FlowCellBone key={i} action={false} />
+            ))}
+          </ol>
+        </section>
+      </section>
+
+      <div className="ord-rail">
+        <section className="ord-next ord-panel">
+          <p className="ord-next__eyebrow">Guía del pedido</p>
+          <Bone className="mt-1 h-5 w-44" />
+          <Bone className="mt-2 h-4 w-56 max-w-full" />
+          <div className="mt-4 flex flex-col gap-3">
+            {Array.from({ length: 2 }, (_, i) => (
+              <div key={i} className="flex gap-2.5">
+                <Bone className="size-5 shrink-0 rounded-full" />
+                <span className="flex flex-1 flex-col gap-1.5">
+                  <Bone className="h-3.5 w-full" />
+                  <Bone className="h-3.5 w-2/3" />
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+        <section className="ord-details ord-panel">
+          <h2 className="ord-details__title">Datos del pedido</h2>
+          <dl className="ord-facts">
+            {["Pedidas", "Han llegado", "Actualizado"].map((label) => (
+              <div key={label} className="ord-fact">
+                <dt>{label}</dt>
+                <dd>
+                  <Bone className="h-4 w-24" />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
+
+      <div className="ord-main ord-panel">
+        <div className="ord-tabs">
+          <div className="ord-tabs__list" aria-hidden>
+            {["Líneas", "Llegadas", "Stock", "Entregas previstas"].map((label, i) => (
+              <span key={label} className="ord-tab" aria-selected={i === 0}>
+                {label}
+              </span>
+            ))}
+          </div>
+          <div className="ord-tabpanel flex flex-col">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div
+                key={i}
+                className="flex items-center justify-between gap-4 border-t border-[var(--ropa-line)] py-3 first:border-t-0 first:pt-0"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Bone className="h-4 w-64 max-w-full" />
+                  <Bone className="h-3 w-16" />
+                </span>
+                <span className="hidden flex-1 gap-1.5 md:flex">
+                  <Bone className="h-7 w-14" />
+                  <Bone className="h-7 w-14" />
+                </span>
+                <Bone className="h-4 w-20 shrink-0" />
+              </div>
             ))}
           </div>
         </div>
-        <div className="border-t border-[var(--club-border)] px-4 py-4 sm:px-5 sm:py-5">
-          <Bone className="h-10 w-40 rounded-lg" />
-        </div>
       </div>
-      <section className="flex flex-col gap-3">
-        <h2 className="section-title md:hidden">Líneas del pedido</h2>
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 3 }, (_, index) => (
-            <ListCardBone key={index} chips={1} />
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
@@ -745,6 +1306,9 @@ export function DashboardBodySkeleton({
   const body = {
     admin: <AdminBody />,
     payments: <PaymentsBody />,
+    fees: <FeesBody />,
+    reminders: <RemindersBody />,
+    serigraphy: <SerigraphyBody />,
     control: <ControlBody />,
     "control-overdue": <ControlListBody active="overdue" />,
     "control-matricula": <ControlListBody active="matricula" />,
@@ -777,7 +1341,13 @@ export function DashboardBodySkeleton({
   }[kind];
 
   return (
-    <div role="status" aria-live="polite" aria-busy="true">
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      // Pagos ocupa el alto disponible (la matriz crece con flex): el envoltorio no debe cortar esa cadena.
+      className={kind === "payments" ? "flex min-h-0 flex-1 flex-col" : undefined}
+    >
       <span className="sr-only">Cargando página</span>
       {body}
       {action && kind !== "hub" ? (

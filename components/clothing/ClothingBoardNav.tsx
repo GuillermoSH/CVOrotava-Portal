@@ -3,7 +3,7 @@
 import { ChevronRight, LayoutGrid, Shirt } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { appRoutes } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -25,8 +25,10 @@ function isActive(pathname: string, href: string) {
  * flechas. A los lados, el inicio (mapa del circuito) y el catálogo de prendas, que no son pasos.
  * En móvil se desplaza en horizontal y quita el «dónde».
  */
-export function ClothingBoardNav() {
-  const pathname = usePathname();
+export function ClothingBoardNav({ pathname: pathnameOverride }: { pathname?: string } = {}) {
+  const currentPathname = usePathname();
+  // Durante el skeleton de navegación se marca ya la sección de destino.
+  const pathname = pathnameOverride ?? currentPathname;
   const homeActive = pathname === appRoutes.clothing.hub;
   const catalogActive = isActive(pathname, appRoutes.clothing.products);
   const navRef = useRef<HTMLElement>(null);
@@ -83,5 +85,18 @@ export function ClothingBoardNav() {
         <span className="ropa-flow-nav__side-label">Prendas</span>
       </Link>
     </nav>
+  );
+}
+
+/**
+ * Marco de las pantallas de ropa: el circuito arriba y la página debajo. Lo usan el layout de ropa
+ * y el skeleton de navegación, para que la barra no desaparezca al cambiar de sección.
+ */
+export function ClothingBoard({ pathname, children }: { pathname?: string; children: ReactNode }) {
+  return (
+    <div className="ropa-board flex flex-col gap-4 md:gap-5">
+      <ClothingBoardNav pathname={pathname} />
+      {children}
+    </div>
   );
 }
