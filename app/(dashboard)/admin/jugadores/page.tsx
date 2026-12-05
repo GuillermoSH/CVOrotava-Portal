@@ -5,6 +5,7 @@ import {
   getCachedPaidMatriculaIds,
 } from "@/lib/payments/cached-payments";
 import { requireRosterReadAccess } from "@/lib/roster/auth";
+import { getNotesFilterContext } from "@/lib/roster/cached";
 import {
   parsePlayerListUrlState,
   playerFilterStateToListFilters,
@@ -30,6 +31,7 @@ async function PlayersContent({
   ]);
   const urlState = parsePlayerListUrlState(params, teams);
   const listFilters = playerFilterStateToListFilters(urlState);
+  const notesContext = await getNotesFilterContext(listFilters.checklists, canWrite);
 
   const { players, total, page, pageSize, inactiveCount } = await getPlayersListSnapshot({
     season,
@@ -39,6 +41,7 @@ async function PlayersContent({
     filters: listFilters,
     context: {
       matriculaPaidPlayerIds: new Set(matriculaPaidPlayerIds),
+      ...notesContext,
     },
   });
 

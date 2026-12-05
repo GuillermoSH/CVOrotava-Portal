@@ -10,15 +10,19 @@ import {
 import type { PlayerGarmentSizes } from "@/lib/roster/garment-sizes";
 import { omitPreservedFields } from "@/lib/roster/player-update";
 import { getPlayerGarmentSizes, replacePlayerGarmentSizes } from "@/lib/roster/repository/garment-sizes";
+import { appliesExtendedMonthlyFee } from "@/lib/roster/constants";
 import {
   docsDeliveredInputToIso,
+  type PlayerBulkField,
   type PlayerListToggleField,
 } from "@/lib/roster/onboarding";
 import {
-  matchesChecklistFilter,
+  matchesChecklistGroups,
   type ChecklistFilter,
+  type ChecklistGroups,
   type PlayerFilterContext,
   type PlayerSortDir,
+  type PlayerStatusFilter,
 } from "@/lib/roster/player-filters";
 import type { RosterDb } from "@/lib/roster/repository/client";
 import { idSearchKeys, looksLikeIdSearch, matchesIdSearch } from "@/lib/roster/player-search";
@@ -33,25 +37,33 @@ import type {
 
 /** Ficha completa — create/update/detalle. */
 const PLAYER_DETAIL_SELECT =
-  "id, full_name, first_name, last_name, birth_date, team_id, user_id, season, is_active, gender, dni, license_completed, registration_papers_received, docs_delivered_to_family, docs_delivered_at, photo_taken, photo_consent, photo_path, in_whatsapp_group, medical_notes, clothing_size, address, address_street_type, address_street, address_number, address_door, address_postal_code, address_municipality, address_province, birth_country, nationality, pays_extended_monthly, pays_as_senior, jersey_number, created_at, updated_at, team:teams(id, name, category, gender, season)";
+  "id, full_name, first_name, last_name, birth_date, team_id, user_id, season, is_active, gender, dni, license_completed, spanish_license_completed, registration_papers_received, docs_delivered_to_family, docs_delivered_at, photo_taken, photo_consent, photo_path, in_whatsapp_group, medical_notes, clothing_size, address, address_street_type, address_street, address_number, address_door, address_postal_code, address_municipality, address_province, birth_country, nationality, pays_extended_monthly, pays_as_senior, jersey_number, created_at, updated_at, team:teams(id, name, category, gender, season)";
 
 /** Listado admin — sin medical/nationality/photo_path/etc. */
 const PLAYER_LIST_SELECT =
-  "id, full_name, first_name, last_name, birth_date, team_id, season, is_active, gender, dni, license_completed, registration_papers_received, docs_delivered_to_family, docs_delivered_at, photo_taken, photo_consent, photo_path, in_whatsapp_group, pays_extended_monthly, pays_as_senior, jersey_number, address_street_type, address_street, address_number, address_door, address_postal_code, address_municipality, address_province, birth_country, team:teams(id, name, category, gender, season)";
+  "id, full_name, first_name, last_name, birth_date, team_id, season, is_active, gender, dni, license_completed, spanish_license_completed, registration_papers_received, docs_delivered_to_family, docs_delivered_at, photo_taken, photo_consent, photo_path, in_whatsapp_group, pays_extended_monthly, pays_as_senior, jersey_number, address_street_type, address_street, address_number, address_door, address_postal_code, address_municipality, address_province, birth_country, team:teams(id, name, category, gender, season)";
 
 /** Contactos embebidos: teléfono/email principal sin una segunda consulta. */
 const CONTACTS_EMBED = "contacts:player_contacts(phone, email, is_primary)";
 
 export type ListPlayersPageFilters = {
   query?: string;
-  statusFilter?: "active" | "all";
+  statusFilter?: PlayerStatusFilter;
   /** Cada lista se combina con «o»; entre grupos, con «y». */
   categories?: string[];
   genders?: string[];
   teamIds?: string[];
   unassigned?: boolean;
+  /** Sin agrupar: un solo grupo («o» entre todos). */
   checklists?: ChecklistFilter[];
+  /** Por grupos: «y» entre grupos, «o» dentro de cada uno. Tiene prioridad sobre `checklists`. */
+  checklistGroups?: ChecklistGroups;
 };
+
+function checklistGroupsOf(filters: ListPlayersPageFilters): ChecklistGroups {
+  if (filters.checklistGroups) return filters.checklistGroups.filter((g) => g.length > 0);
+  return filters.checklists?.length ? [filters.checklists] : [];
+}
 
 export type ListPlayersPageInput = {
   season?: string;
@@ -77,6 +89,7 @@ const CHECKLIST_SQL_FILTERS: Partial<
   missing_photo: { column: "photo_taken", value: false },
   no_photo_consent: { column: "photo_consent", value: false },
   missing_license: { column: "license_completed", value: false },
+  missing_spanish_license: { column: "spanish_license_completed", value: false },
   missing_whatsapp: { column: "in_whatsapp_group", value: false },
   complete: { complete: true },
   license_blocked: { licenseBlocked: true },
@@ -85,18 +98,28 @@ const CHECKLIST_SQL_FILTERS: Partial<
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function checklistNeedsPostFilter(checklist: ChecklistFilter | undefined): boolean {
-  return checklist === "incomplete_profile" || checklist === "missing_matricula";
+  return (
+    checklist === "incomplete_profile" ||
+    checklist === "missing_matricula" ||
+    checklist === "has_notes" ||
+    checklist === "has_incidents"
+  );
 }
 
-/** Un solo filtro de alta con columna directa se resuelve en SQL; varios se unen en memoria. */
-function checklistNeedsInMemory(checklists: ChecklistFilter[] | undefined): boolean {
-  if (!checklists || checklists.length === 0) return false;
-  return checklists.length > 1 || checklistNeedsPostFilter(checklists[0]);
+/** Grupo con un solo valor que tiene columna directa: se resuelve en SQL. */
+function sqlChecklistOf(group: ChecklistFilter[]): ChecklistFilter | null {
+  if (group.length !== 1 || checklistNeedsPostFilter(group[0])) return null;
+  return CHECKLIST_SQL_FILTERS[group[0]] ? group[0] : null;
+}
+
+/** Algún grupo con varios valores o sin columna directa: se filtra en memoria. */
+function checklistNeedsInMemory(groups: ChecklistGroups): boolean {
+  return groups.some((group) => sqlChecklistOf(group) === null);
 }
 
 function needsInMemoryPaging(filters: ListPlayersPageFilters): boolean {
   return (
-    checklistNeedsInMemory(filters.checklists) ||
+    checklistNeedsInMemory(checklistGroupsOf(filters)) ||
     (filters.genders?.length ?? 0) > 0 ||
     // Teléfono/DNI: «empieza por» sobre contactos y documento (sin tope de ids en la URL).
     looksLikeIdSearch(filters.query ?? "")
@@ -120,6 +143,7 @@ export type PlayerWriteInput = {
   gender?: "male" | "female" | null;
   season: string;
   license_completed?: boolean;
+  spanish_license_completed?: boolean;
   registration_papers_received?: boolean;
   docs_delivered_to_family?: boolean;
   docs_delivered_at?: string | null;
@@ -205,7 +229,9 @@ function applyListFilters(
 ) {
   let q = query.eq("season", season);
 
-  if (filters.statusFilter !== "all") {
+  if (filters.statusFilter === "inactive") {
+    q = q.eq("is_active", false);
+  } else if (filters.statusFilter !== "all") {
     q = q.eq("is_active", true);
   }
 
@@ -225,9 +251,12 @@ function applyListFilters(
 
   // Género (efectivo: jugador o equipo) se refina en memoria.
 
-  const checklists = filters.checklists;
-  if (checklists?.length === 1 && !checklistNeedsPostFilter(checklists[0])) {
-    const sqlFilter = CHECKLIST_SQL_FILTERS[checklists[0]];
+  // Los grupos de un solo valor con columna directa van en SQL (en memoria se vuelven a mirar
+  // todos, así que aplicar estos aquí solo reduce filas).
+  for (const group of checklistGroupsOf(filters)) {
+    const checklist = sqlChecklistOf(group);
+    if (!checklist) continue;
+    const sqlFilter = CHECKLIST_SQL_FILTERS[checklist];
     if (sqlFilter && "column" in sqlFilter) {
       q = q.eq(sqlFilter.column, sqlFilter.value);
     } else if (sqlFilter && "complete" in sqlFilter) {
@@ -235,7 +264,8 @@ function applyListFilters(
         .eq("docs_delivered_to_family", true)
         .eq("registration_papers_received", true)
         .eq("photo_taken", true)
-        .eq("license_completed", true);
+        .eq("license_completed", true)
+        .eq("spanish_license_completed", true);
     } else if (sqlFilter && "licenseBlocked" in sqlFilter) {
       q = q
         .eq("license_completed", false)
@@ -292,7 +322,8 @@ export async function listPlayersWithPrimaryPhone(
 
 /**
  * Página de listado admin: select ligero + filtros/orden/rango en Supabase.
- * Facetas `incomplete_profile` / `missing_matricula` se post-filtran en memoria.
+ * Facetas `incomplete_profile` / `missing_matricula` / `has_notes` / `has_incidents` se post-filtran
+ * en memoria.
  */
 export async function listPlayersPage(
   db: RosterDb,
@@ -343,10 +374,10 @@ export async function listPlayersPage(
   if (error) throw new Error(dbErrorMessage(error));
   let players = ((data ?? []) as PlayerRow[]).map((row) => mapPlayerListItem(row));
 
-  if (checklistNeedsInMemory(filters.checklists)) {
-    const checklists = filters.checklists!;
+  const checklistGroups = checklistGroupsOf(filters);
+  if (checklistNeedsInMemory(checklistGroups)) {
     players = players.filter((player) =>
-      checklists.some((filter) => matchesChecklistFilter(player, filter, input.context)),
+      matchesChecklistGroups(player, checklistGroups, input.context),
     );
   }
 
@@ -584,6 +615,7 @@ function playerInsert(input: PlayerWriteInput) {
     gender: input.gender === "male" || input.gender === "female" ? input.gender : null,
     season: input.season,
     license_completed: input.license_completed ?? false,
+    spanish_license_completed: input.spanish_license_completed ?? false,
     registration_papers_received: input.registration_papers_received ?? false,
     docs_delivered_to_family: input.docs_delivered_to_family ?? false,
     docs_delivered_at: resolveDocsDeliveredAt(input),
@@ -769,7 +801,7 @@ const CHECKLIST_CHUNK = 200;
 export async function bulkUpdatePlayerChecklist(
   db: RosterDb,
   playerIds: string[],
-  field: PlayerListToggleField,
+  field: PlayerBulkField,
   value: boolean,
 ): Promise<number> {
   const uniqueIds = [...new Set(playerIds)];
@@ -787,6 +819,44 @@ export async function bulkUpdatePlayerChecklist(
   }
 
   return uniqueIds.length;
+}
+
+/**
+ * Cuota de varios jugadores: normal, ampliada (30 €) o como sénior. Ampliada y sénior solo
+ * existen en categorías base: a los de sénior/aficionados (o sin equipo) no se les aplican y se
+ * cuentan como omitidos. «Normal» se aplica a todos.
+ */
+export async function bulkSetPlayersFeeMode(
+  db: RosterDb,
+  playerIds: string[],
+  mode: "standard" | "extended" | "senior",
+): Promise<{ updated: number; skipped: number }> {
+  const uniqueIds = [...new Set(playerIds)];
+  if (uniqueIds.length === 0) return { updated: 0, skipped: 0 };
+
+  let targetIds = uniqueIds;
+  if (mode !== "standard") {
+    const { data, error } = await db
+      .from("players")
+      .select("id, team:teams(category)")
+      .in("id", uniqueIds);
+    if (error) throw new Error(dbErrorMessage(error));
+    targetIds = ((data ?? []) as { id: string; team: { category: string } | { category: string }[] | null }[])
+      .filter((row) => {
+        const team = Array.isArray(row.team) ? row.team[0] : row.team;
+        return team != null && appliesExtendedMonthlyFee(team.category);
+      })
+      .map((row) => row.id);
+  }
+
+  const patch = { pays_extended_monthly: mode === "extended", pays_as_senior: mode === "senior" };
+  for (let i = 0; i < targetIds.length; i += CHECKLIST_CHUNK) {
+    const chunk = targetIds.slice(i, i + CHECKLIST_CHUNK);
+    const { error } = await db.from("players").update(patch).in("id", chunk);
+    if (error) throw new Error(dbErrorMessage(error));
+  }
+
+  return { updated: targetIds.length, skipped: uniqueIds.length - targetIds.length };
 }
 
 export async function createPlayers(

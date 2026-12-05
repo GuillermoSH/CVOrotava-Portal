@@ -13,6 +13,7 @@ function values(partial: Partial<PreservablePlayerValues> = {}): PreservablePlay
     team_id: "t1",
     gender: "female",
     license_completed: false,
+    spanish_license_completed: false,
     registration_papers_received: false,
     docs_delivered_to_family: false,
     docs_delivered_at: null,

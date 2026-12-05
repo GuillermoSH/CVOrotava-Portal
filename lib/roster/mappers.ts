@@ -29,6 +29,7 @@ export type PlayerRow = {
   gender?: string | null;
   dni?: string | null;
   license_completed?: boolean | null;
+  spanish_license_completed?: boolean | null;
   registration_papers_received?: boolean | null;
   docs_delivered_to_family?: boolean | null;
   docs_delivered_at?: string | null;
@@ -122,6 +123,7 @@ export function mapPlayer(row: PlayerRow): Player {
       row.gender === "male" || row.gender === "female" ? row.gender : null,
     dni: row.dni ?? null,
     license_completed: Boolean(row.license_completed),
+    spanish_license_completed: Boolean(row.spanish_license_completed),
     registration_papers_received: Boolean(row.registration_papers_received),
     docs_delivered_to_family: Boolean(row.docs_delivered_to_family),
     docs_delivered_at: row.docs_delivered_at ?? null,

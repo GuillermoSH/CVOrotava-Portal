@@ -34,7 +34,10 @@ export type Player = {
   /** Sexo del jugador; en equipos mixtos suele ser obligatorio. */
   gender: "male" | "female" | null;
   dni: string | null;
+  /** Licencia de la Federación Canaria. */
   license_completed: boolean;
+  /** Licencia de la Federación Española (RFEVB). */
+  spanish_license_completed: boolean;
   registration_papers_received: boolean;
   docs_delivered_to_family: boolean;
   docs_delivered_at: string | null;

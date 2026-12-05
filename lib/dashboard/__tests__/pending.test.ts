@@ -18,6 +18,7 @@ function player(over: Partial<PlayerListItem> = {}): PlayerListItem {
     gender: "female",
     dni: "12345678Z",
     license_completed: true,
+    spanish_license_completed: true,
     registration_papers_received: true,
     docs_delivered_to_family: true,
     docs_delivered_at: null,

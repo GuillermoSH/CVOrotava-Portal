@@ -154,6 +154,7 @@ type PlayerFormSnapshot = {
   municipality: string;
   province: string;
   licenseCompleted: boolean;
+  spanishLicenseCompleted: boolean;
   papersReceived: boolean;
   docsDelivered: boolean;
   docsDeliveredAt: string;
@@ -213,6 +214,7 @@ export function PlayerForm({
   listHref = appRoutes.players.list,
   exemption,
   navigation,
+  notice,
   children,
 }: {
   teams: Team[];
@@ -226,6 +228,8 @@ export function PlayerForm({
   exemption?: PlayerExemptionInfo | null;
   /** Anterior / siguiente de la lista, a la derecha de la barra superior. */
   navigation?: ReactNode;
+  /** Aviso destacado arriba de la ficha, antes de las secciones (p. ej. las anotaciones). */
+  notice?: ReactNode;
   /** Secciones extra al final de la columna principal (p. ej. la ropa del jugador). */
   children?: ReactNode;
 }) {
@@ -260,6 +264,9 @@ export function PlayerForm({
   const [municipality, setMunicipality] = useState(player?.address_municipality ?? "");
   const [province, setProvince] = useState(player?.address_province ?? DEFAULT_PLAYER_PROVINCE);
   const [licenseCompleted, setLicenseCompleted] = useState(player?.license_completed ?? false);
+  const [spanishLicenseCompleted, setSpanishLicenseCompleted] = useState(
+    player?.spanish_license_completed ?? false,
+  );
   const [papersReceived, setPapersReceived] = useState(player?.registration_papers_received ?? false);
   const [docsDelivered, setDocsDelivered] = useState(player?.docs_delivered_to_family ?? false);
   const [docsDeliveredAt, setDocsDeliveredAt] = useState(
@@ -328,6 +335,7 @@ export function PlayerForm({
         municipality,
         province,
         licenseCompleted,
+        spanishLicenseCompleted,
         papersReceived,
         docsDelivered,
         docsDeliveredAt,
@@ -361,6 +369,7 @@ export function PlayerForm({
       municipality,
       province,
       licenseCompleted,
+      spanishLicenseCompleted,
       papersReceived,
       docsDelivered,
       docsDeliveredAt,
@@ -385,6 +394,7 @@ export function PlayerForm({
     team_id: teamId || null,
     gender: gender || null,
     license_completed: licenseCompleted,
+    spanish_license_completed: spanishLicenseCompleted,
     registration_papers_received: papersReceived,
     docs_delivered_to_family: docsDelivered,
     docs_delivered_at: docsDelivered ? docsDeliveredAt || null : null,
@@ -439,9 +449,10 @@ export function PlayerForm({
         docs_delivered_to_family: docsDelivered,
         photo_taken: photoTaken,
         license_completed: licenseCompleted,
+        spanish_license_completed: spanishLicenseCompleted,
         docs_delivered_at: docsDeliveredAt || null,
       }),
-    [papersReceived, docsDelivered, photoTaken, licenseCompleted, docsDeliveredAt],
+    [papersReceived, docsDelivered, photoTaken, licenseCompleted, spanishLicenseCompleted, docsDeliveredAt],
   );
   const profileCompleteness = useMemo(() => {
     const draftContacts = selfContact
@@ -639,6 +650,7 @@ export function PlayerForm({
       team_id: teamId || null,
       gender: gender || null,
       license_completed: licenseCompleted,
+      spanish_license_completed: spanishLicenseCompleted,
       registration_papers_received: papersReceived,
       docs_delivered_to_family: docsDelivered,
       docs_delivered_at: docsDelivered ? docsDeliveredAt || null : null,
@@ -658,6 +670,7 @@ export function PlayerForm({
       gender: gender || null,
       season,
       license_completed: licenseCompleted,
+      spanish_license_completed: spanishLicenseCompleted,
       registration_papers_received: papersReceived,
       docs_delivered_to_family: docsDelivered,
       docs_delivered_at: docsDelivered ? docsDeliveredAt || null : null,
@@ -823,6 +836,8 @@ export function PlayerForm({
             </p>
           </div>
         ) : null}
+
+        {notice}
 
         <div className="grid gap-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10">
           <aside className="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start lg:sticky lg:top-20 lg:flex lg:flex-col">
@@ -1386,11 +1401,23 @@ export function PlayerForm({
                     id="license"
                     step={4}
                     compact
-                    label="Licencia realizada"
-                    hint="Federativa de la temporada"
+                    label="Licencia canaria"
+                    hint="Federación Canaria, de la temporada"
                     checked={licenseCompleted}
                     disabled={readOnly}
                     onChange={setLicenseCompleted}
+                  />
+                </li>
+                <li>
+                  <ToggleRow
+                    id="spanish-license"
+                    step={5}
+                    compact
+                    label="Licencia española"
+                    hint="Federación Española (RFEVB), último paso del alta"
+                    checked={spanishLicenseCompleted}
+                    disabled={readOnly}
+                    onChange={setSpanishLicenseCompleted}
                   />
                 </li>
               </ol>

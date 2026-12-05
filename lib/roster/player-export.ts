@@ -50,6 +50,7 @@ export type PlayerExportFieldId =
   | "registration_papers_received"
   | "photo_taken"
   | "license_completed"
+  | "spanish_license_completed"
   | "in_whatsapp_group"
   | "photo_consent"
   | "medical_notes";
@@ -140,7 +141,13 @@ export const PLAYER_EXPORT_FIELDS: readonly PlayerExportField[] = [
   { id: "photo_taken", label: "Foto hecha", group: "checklist", defaultSelected: false },
   {
     id: "license_completed",
-    label: "Licencia realizada",
+    label: "Licencia canaria",
+    group: "checklist",
+    defaultSelected: false,
+  },
+  {
+    id: "spanish_license_completed",
+    label: "Licencia española",
     group: "checklist",
     defaultSelected: false,
   },
@@ -314,6 +321,8 @@ function cellForField(
       return yesNo(player.photo_taken);
     case "license_completed":
       return yesNo(player.license_completed);
+    case "spanish_license_completed":
+      return yesNo(player.spanish_license_completed);
     case "in_whatsapp_group":
       return yesNo(player.in_whatsapp_group);
     case "photo_consent":

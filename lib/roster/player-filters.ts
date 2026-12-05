@@ -23,49 +23,92 @@ function teamMatchesGenderFacet(team: Team, gender: string): boolean {
 
 export type ChecklistFilter =
   | "complete"
+  | "incomplete"
   | "incomplete_profile"
   | "missing_papers"
   | "missing_docs"
   | "missing_photo"
   | "no_photo_consent"
   | "missing_license"
+  | "missing_spanish_license"
   | "license_blocked"
   | "missing_matricula"
-  | "missing_whatsapp";
+  | "missing_whatsapp"
+  | "has_notes"
+  | "has_incidents";
 
 export const CHECKLIST_FILTER_LABELS: Record<ChecklistFilter, string> = {
   complete: "Alta completa",
+  incomplete: "Alta incompleta",
   incomplete_profile: "Ficha incompleta",
   missing_docs: "Falta docs",
   missing_papers: "Falta papeles",
   missing_photo: "Falta foto",
   no_photo_consent: "No autoriza fotos",
-  missing_license: "Falta licencia",
+  missing_license: "Falta licencia canaria",
+  missing_spanish_license: "Falta licencia española",
   license_blocked: "Licencia bloqueada (papeles/foto)",
   missing_matricula: "Sin matrícula",
   missing_whatsapp: "Sin WhatsApp",
+  has_notes: "Con anotaciones",
+  has_incidents: "Con incidencias",
 };
 
-export const CHECKLIST_FILTER_ORDER: ChecklistFilter[] = [
-  "complete",
-  "incomplete_profile",
-  "missing_docs",
-  "missing_papers",
-  "missing_photo",
-  "no_photo_consent",
-  "missing_license",
-  "license_blocked",
-  "missing_matricula",
-  "missing_whatsapp",
-];
+/**
+ * Grupos de filtros del listado (solo lo que falta o lo que hay que mirar). Dentro de un grupo
+ * los valores se combinan con «o»; entre grupos, con «y». `checklist` («Pendiente») recoge los
+ * valores sin filtro propio en la barra: llegan por enlaces del inicio (licencias, papeles,
+ * docs, foto, matrícula…) o por URLs antiguas.
+ */
+export const CHECKLIST_FACET_GROUPS = {
+  alta: ["incomplete"],
+  photo: ["no_photo_consent"],
+  whatsapp: ["missing_whatsapp"],
+  records: ["has_notes", "has_incidents"],
+  checklist: [
+    "complete",
+    "missing_license",
+    "missing_spanish_license",
+    "incomplete_profile",
+    "missing_docs",
+    "missing_papers",
+    "missing_photo",
+    "license_blocked",
+    "missing_matricula",
+  ],
+} as const satisfies Record<string, readonly ChecklistFilter[]>;
+
+export type ChecklistFacetKey = keyof typeof CHECKLIST_FACET_GROUPS;
+
+export const CHECKLIST_FACET_KEYS = Object.keys(CHECKLIST_FACET_GROUPS) as ChecklistFacetKey[];
+
+export function isChecklistFacetKey(key: string): key is ChecklistFacetKey {
+  return key in CHECKLIST_FACET_GROUPS;
+}
+
+/** Grupo al que pertenece un valor (para repartir los `?checklist=` antiguos). */
+function checklistGroupOf(value: ChecklistFilter): ChecklistFacetKey {
+  return (
+    CHECKLIST_FACET_KEYS.find((key) =>
+      (CHECKLIST_FACET_GROUPS[key] as readonly string[]).includes(value),
+    ) ?? "checklist"
+  );
+}
 
 /** Datos externos (de otros módulos) que algunos filtros de checklist necesitan. */
 export type PlayerFilterContext = {
   /** player_id con Matrícula ya pagada esta temporada (lib/payments/repository/payments.ts). */
   matriculaPaidPlayerIds?: ReadonlySet<string>;
+  /** player_id con alguna anotación interna (lib/roster/repository/notes.ts). */
+  notedPlayerIds?: ReadonlySet<string>;
+  /** player_id con alguna incidencia registrada (mismo origen, `kind = 'incident'`). */
+  incidentPlayerIds?: ReadonlySet<string>;
 };
 
-export type PlayerFacetKey = "category" | "gender" | "team" | "checklist";
+/** Valores de checklist elegidos, por grupo (solo los grupos con algo elegido). */
+export type ChecklistGroups = ChecklistFilter[][];
+
+export type PlayerFacetKey = "category" | "gender" | "team" | ChecklistFacetKey;
 
 /** Valor de la faceta `team` para «Sin equipo». */
 export const TEAM_FACET_NONE = "none";
@@ -76,10 +119,13 @@ export type PlayerFacet = {
   label: string;
 };
 
+/** Activos (por defecto), activos + bajas («Mostrar bajas») o solo bajas («Solo bajas»). */
+export type PlayerStatusFilter = "active" | "all" | "inactive";
+
 export type PlayerFilterState = {
   query: string;
   facets: PlayerFacet[];
-  statusFilter: "active" | "all";
+  statusFilter: PlayerStatusFilter;
 };
 
 export type PlayerSortDir = "asc" | "desc";
@@ -105,6 +151,8 @@ export function matchesChecklistFilter(
   switch (filter) {
     case "complete":
       return status.isComplete;
+    case "incomplete":
+      return !status.isComplete;
     case "incomplete_profile":
       return isPlayerProfileIncomplete(player);
     case "missing_papers":
@@ -117,6 +165,8 @@ export function matchesChecklistFilter(
       return !player.photo_consent;
     case "missing_license":
       return !player.license_completed;
+    case "missing_spanish_license":
+      return !player.spanish_license_completed;
     case "license_blocked":
       return (
         !player.license_completed &&
@@ -126,9 +176,31 @@ export function matchesChecklistFilter(
       return !(context.matriculaPaidPlayerIds?.has(player.id) ?? false);
     case "missing_whatsapp":
       return !player.in_whatsapp_group;
+    case "has_notes":
+      return context.notedPlayerIds?.has(player.id) ?? false;
+    case "has_incidents":
+      return context.incidentPlayerIds?.has(player.id) ?? false;
     default:
       return true;
   }
+}
+
+/** Facetas de checklist → valores por grupo (solo los grupos con algo elegido). */
+export function checklistGroupsFromFacets(facets: PlayerFacet[]): ChecklistGroups {
+  return CHECKLIST_FACET_KEYS.map((key) =>
+    facetValues(facets, key).filter((v): v is ChecklistFilter => v in CHECKLIST_FILTER_LABELS),
+  ).filter((group) => group.length > 0);
+}
+
+/** Cumple todos los grupos: en cada uno, al menos uno de sus valores. */
+export function matchesChecklistGroups(
+  player: PlayerListItem,
+  groups: ChecklistGroups,
+  context: PlayerFilterContext = {},
+): boolean {
+  return groups.every((group) =>
+    group.some((filter) => matchesChecklistFilter(player, filter, context)),
+  );
 }
 
 /** Cada grupo admite varios valores (se combinan con «o»); los grupos entre sí con «y». */
@@ -166,23 +238,19 @@ export function applyPlayerFacets(
   const categories = facetValues(facets, "category");
   const genders = facetValues(facets, "gender");
   const teamValues = facetValues(facets, "team");
-  const checklists = facetValues(facets, "checklist") as ChecklistFilter[];
+  const checklistGroups = checklistGroupsFromFacets(facets);
   const q = query.trim();
 
   return players.filter((player) => {
     if (statusFilter === "active" && !player.is_active && !q) return false;
+    if (statusFilter === "inactive" && player.is_active) return false;
     if (categories.length > 0 && !categories.includes(player.team?.category ?? "")) return false;
     if (genders.length > 0 && !genders.includes(effectivePlayerGender(player) ?? "")) return false;
     if (teamValues.length > 0) {
       const teamKey = player.team_id ?? TEAM_FACET_NONE;
       if (!teamValues.includes(teamKey)) return false;
     }
-    if (
-      checklists.length > 0 &&
-      !checklists.some((filter) => matchesChecklistFilter(player, filter, context))
-    ) {
-      return false;
-    }
+    if (!matchesChecklistGroups(player, checklistGroups, context)) return false;
     return matchesQuery(player, query);
   });
 }
@@ -215,7 +283,7 @@ export function applyPlayerFacetsExceptChecklist(
     players,
     {
       ...state,
-      facets: state.facets.filter((f) => f.key !== "checklist"),
+      facets: state.facets.filter((f) => !isChecklistFacetKey(f.key)),
     },
     context,
   );
@@ -262,7 +330,11 @@ export const PLAYER_FACET_GROUP_LABELS: Record<PlayerFacetKey, string> = {
   category: "Categoría",
   gender: "Género",
   team: "Equipo",
-  checklist: "Alta",
+  alta: "Alta",
+  photo: "Fotos",
+  records: "Anotaciones",
+  whatsapp: "WhatsApp",
+  checklist: "Pendiente",
 };
 
 /** Etiqueta de un valor concreto (sin el nombre del grupo). */
@@ -279,9 +351,10 @@ export function formatFacetValueLabel(
     case "team":
       if (value === TEAM_FACET_NONE) return "Sin equipo";
       return teams.find((t) => t.id === value)?.name ?? value;
-    case "checklist":
-      return CHECKLIST_FILTER_LABELS[value as ChecklistFilter] ?? value;
     default:
+      if (isChecklistFacetKey(key)) {
+        return CHECKLIST_FILTER_LABELS[value as ChecklistFilter] ?? value;
+      }
       return value;
   }
 }
@@ -321,12 +394,12 @@ export function serializePlayerListSearchParams(
   const q = state.query.trim();
   if (q) params.set("q", q);
 
-  for (const key of ["category", "gender", "team", "checklist"] as const) {
+  for (const key of ["category", "gender", "team", ...CHECKLIST_FACET_KEYS] as const) {
     const values = facetValues(state.facets, key);
     if (values.length > 0) params.set(key, values.join(","));
   }
 
-  if (state.statusFilter === "all") params.set("status", "all");
+  if (state.statusFilter !== "active") params.set("status", state.statusFilter);
 
   if (paging) {
     const page = paging.page ?? 1;
@@ -363,7 +436,8 @@ export function parsePlayerListSearchParams(
 ): PlayerFilterState {
   const query = firstParam(params, "q") ?? "";
   const statusRaw = firstParam(params, "status");
-  const statusFilter: "active" | "all" = statusRaw === "all" ? "all" : "active";
+  const statusFilter: PlayerStatusFilter =
+    statusRaw === "all" || statusRaw === "inactive" ? statusRaw : "active";
 
   const facets: PlayerFacet[] = [];
 
@@ -387,9 +461,19 @@ export function parsePlayerListSearchParams(
     facets.push(makeFacet("team", value, teams));
   }
 
-  for (const value of listParam(params, "checklist")) {
-    if (value in CHECKLIST_FILTER_LABELS) {
-      facets.push(makeFacet("checklist", value, teams));
+  // Cada grupo solo admite sus valores. Los `?checklist=` antiguos se reparten en su grupo
+  // (p. ej. «Falta licencia» del inicio pasa a «Licencia»).
+  const seen = new Set<string>();
+  const pushChecklist = (key: ChecklistFacetKey, value: string) => {
+    if (seen.has(`${key}:${value}`)) return;
+    seen.add(`${key}:${value}`);
+    facets.push(makeFacet(key, value, teams));
+  };
+  for (const key of CHECKLIST_FACET_KEYS) {
+    for (const value of listParam(params, key)) {
+      if (!(value in CHECKLIST_FILTER_LABELS)) continue;
+      const group = checklistGroupOf(value as ChecklistFilter);
+      if (key === "checklist" || group === key) pushChecklist(group, value);
     }
   }
 
@@ -413,21 +497,23 @@ export function parsePlayerListUrlState(
 /** Facetas URL → filtros del repositorio. */
 export function playerFilterStateToListFilters(state: PlayerFilterState): {
   query: string;
-  statusFilter: "active" | "all";
+  statusFilter: PlayerStatusFilter;
   categories?: string[];
   genders?: string[];
   teamIds?: string[];
   unassigned?: boolean;
+  /** Todos los valores de checklist elegidos, sin agrupar (para saber qué datos cargar). */
   checklists?: ChecklistFilter[];
+  /** Los mismos, por grupo: «y» entre grupos, «o» dentro de cada uno. */
+  checklistGroups?: ChecklistGroups;
 } {
   const categories = facetValues(state.facets, "category");
   const genders = facetValues(state.facets, "gender");
   const teamValues = facetValues(state.facets, "team");
   const teamIds = teamValues.filter((v) => v !== TEAM_FACET_NONE);
   const unassigned = teamValues.includes(TEAM_FACET_NONE);
-  const checklists = facetValues(state.facets, "checklist").filter(
-    (v): v is ChecklistFilter => v in CHECKLIST_FILTER_LABELS,
-  );
+  const checklistGroups = checklistGroupsFromFacets(state.facets);
+  const checklists = checklistGroups.flat();
 
   return {
     query: state.query,
@@ -437,6 +523,7 @@ export function playerFilterStateToListFilters(state: PlayerFilterState): {
     teamIds: teamIds.length > 0 ? teamIds : undefined,
     unassigned: unassigned || undefined,
     checklists: checklists.length > 0 ? checklists : undefined,
+    checklistGroups: checklistGroups.length > 0 ? checklistGroups : undefined,
   };
 }
 

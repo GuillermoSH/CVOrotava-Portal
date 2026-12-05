@@ -2,13 +2,14 @@
 
 import { refresh } from "next/cache";
 
-import { invalidateRoster } from "@/lib/cache/invalidate";
+import { invalidatePayments, invalidateRoster } from "@/lib/cache/invalidate";
 import { contactsForPlayerAge } from "@/lib/roster/age";
 import { getCurrentSeason } from "@/lib/season";
 import { requireRosterAdminAccess, requireRosterWriteAccess } from "@/lib/roster/auth";
 import { getRosterDb } from "@/lib/roster/repository/client";
 import {
   bulkSetPlayersActive,
+  bulkSetPlayersFeeMode,
   bulkSetPlayersTeam,
   bulkUpdatePlayerChecklist,
   createPlayer,
@@ -22,6 +23,7 @@ import { findJerseyConflict } from "@/lib/roster/repository/garment-sizes";
 import { createTeam, getTeamById } from "@/lib/roster/repository/teams";
 import {
   bulkSetPlayersActiveSchema,
+  bulkSetPlayersFeeModeSchema,
   bulkSetPlayersTeamSchema,
   bulkUpdatePlayerChecklistSchema,
   createPlayerSchema,
@@ -70,7 +72,7 @@ function friendlyDbError(message: string): string {
     return "Falta aplicar la migración de ficha de jugador en Supabase.";
   }
   if (
-    /(first_name|player_contacts|docs_delivered|photo_taken|photo_consent|photo_path|in_whatsapp_group|address_street|birth_country|nationality|players\.gender|column .*gender)/i.test(
+    /(first_name|spanish_license|player_contacts|docs_delivered|photo_taken|photo_consent|photo_path|in_whatsapp_group|address_street|birth_country|nationality|players\.gender|column .*gender)/i.test(
       message,
     ) &&
     /does not exist|schema cache/i.test(message)
@@ -305,6 +307,32 @@ export async function bulkUpdatePlayerChecklistAction(input: unknown): Promise<A
     invalidateRoster(getCurrentSeason());
     refresh();
     return { ok: true, updated };
+  } catch (e) {
+    return {
+      ok: false,
+      error: friendlyDbError(e instanceof Error ? e.message : "No autorizado"),
+    };
+  }
+}
+
+/** Cuota en lote. Ampliada / sénior solo en categorías base: el resto se omite y se avisa. */
+export async function bulkSetPlayersFeeModeAction(
+  input: unknown,
+): Promise<{ ok: true; updated: number; skipped: number } | { ok: false; error: string }> {
+  try {
+    await requireRosterWriteAccess();
+    const parsed = bulkSetPlayersFeeModeSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+    }
+
+    const db = await getRosterDb();
+    const result = await bulkSetPlayersFeeMode(db, parsed.data.player_ids, parsed.data.mode);
+    invalidateRoster(getCurrentSeason());
+    // Lo que debe cada jugador sale de su cuota: la matriz y los avisos de pago cambian.
+    invalidatePayments();
+    refresh();
+    return { ok: true, ...result };
   } catch (e) {
     return {
       ok: false,

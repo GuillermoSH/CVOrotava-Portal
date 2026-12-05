@@ -69,6 +69,7 @@ export const upsertPlayerSchema = z
       .transform((value) => (value ? value : null)),
     season: z.string().min(4).max(20),
     license_completed: z.boolean().optional().default(false),
+    spanish_license_completed: z.boolean().optional().default(false),
     registration_papers_received: z.boolean().optional().default(false),
     docs_delivered_to_family: z.boolean().optional().default(false),
     docs_delivered_at: z
@@ -186,6 +187,7 @@ export const PLAYER_LIST_TOGGLE_FIELD_VALUES = [
   "docs_delivered_to_family",
   "photo_taken",
   "license_completed",
+  "spanish_license_completed",
   "in_whatsapp_group",
 ] as const;
 
@@ -195,10 +197,20 @@ export const updatePlayerChecklistFieldSchema = z.object({
   value: z.boolean(),
 });
 
+/** Campos que se marcan en lote: los del listado + autoriza fotos. */
+export const PLAYER_BULK_FIELD_VALUES = [...PLAYER_LIST_TOGGLE_FIELD_VALUES, "photo_consent"] as const;
+
 export const bulkUpdatePlayerChecklistSchema = z.object({
   player_ids: z.array(z.string().uuid()).min(1, "Selecciona al menos un jugador").max(2000),
-  field: z.enum(PLAYER_LIST_TOGGLE_FIELD_VALUES),
+  field: z.enum(PLAYER_BULK_FIELD_VALUES),
   value: z.boolean(),
+});
+
+export const PLAYER_FEE_MODES = ["standard", "extended", "senior"] as const;
+
+export const bulkSetPlayersFeeModeSchema = z.object({
+  player_ids: z.array(z.string().uuid()).min(1, "Selecciona al menos un jugador").max(2000),
+  mode: z.enum(PLAYER_FEE_MODES),
 });
 
 export const bulkSetPlayersActiveSchema = z.object({

@@ -8,6 +8,7 @@ export const PRESERVABLE_PLAYER_FIELDS = [
   "team_id",
   "gender",
   "license_completed",
+  "spanish_license_completed",
   "registration_papers_received",
   "docs_delivered_to_family",
   "docs_delivered_at",
