@@ -16,10 +16,6 @@ import type { PlayerWithTeam } from "@/lib/types/db";
 /** Letras mínimas antes de listar a nadie: obliga a filtrar en vez de recorrer toda la plantilla. */
 const MIN_QUERY = 3;
 
-function playerMatches(player: PlayerWithTeam, query: string): boolean {
-  return searchIncludes(`${player.full_name} ${player.team?.name ?? ""}`, query);
-}
-
 export function PlayerPicker({
   players,
   value,
@@ -45,7 +41,7 @@ export function PlayerPicker({
 
   const groups = useMemo(() => {
     if (query.trim().length < MIN_QUERY) return [];
-    const filtered = players.filter((player) => playerMatches(player, query));
+    const filtered = players.filter((player) => searchIncludes(player.full_name, query));
     const byTeam = new Map<string, PlayerWithTeam[]>();
     for (const player of filtered) {
       const key = player.team?.name ?? "Sin equipo";
@@ -107,7 +103,7 @@ export function PlayerPicker({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Nombre, apellido o equipo"
+            placeholder="Nombre o apellido"
             aria-label="Buscar jugador"
             className="min-h-11"
             autoFocus
@@ -115,7 +111,7 @@ export function PlayerPicker({
           {!searching ? (
             <p className="player-picker__hint" aria-live="polite">
               {typed === 0
-                ? `Escribe al menos ${MIN_QUERY} letras del nombre o del equipo.`
+                ? `Escribe al menos ${MIN_QUERY} letras del nombre.`
                 : `Sigue escribiendo: ${MIN_QUERY - typed} ${MIN_QUERY - typed === 1 ? "letra más" : "letras más"}.`}
             </p>
           ) : groups.length === 0 ? (

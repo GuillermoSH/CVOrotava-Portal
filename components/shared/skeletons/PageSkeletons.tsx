@@ -633,11 +633,13 @@ function HubBody() {
             Nuevo pedido
           </Link>
         </header>
-        <ol className="ord-pipe" aria-hidden>
-          {HUB_STAGES.map((stage) => (
-            <FlowCellBone key={stage.label} {...stage} />
-          ))}
-        </ol>
+        <div className="ord-pipe-wrap">
+          <ol className="ord-pipe" aria-hidden>
+            {HUB_STAGES.map((stage) => (
+              <FlowCellBone key={stage.label} {...stage} />
+            ))}
+          </ol>
+        </div>
       </section>
       <section className="ropa-hub__orders">
         <div className="ropa-hub__orders-head">
@@ -1205,19 +1207,23 @@ function OrderDetailBody() {
             <Bone className="size-10 rounded-lg md:w-32" />
           </div>
         </div>
-        <section className="ord-score">
-          <div className="ord-score__lead">
-            <p className="ord-score__label">Han llegado</p>
-            <Bone className="mt-1 h-11 w-28" />
-            <Bone className="mt-2.5 h-1 w-full max-w-[13rem] rounded-full" />
-            <Bone className="mt-1.5 h-4 w-32" />
-          </div>
-          <ol className="ord-pipe" aria-hidden>
-            {Array.from({ length: 6 }, (_, i) => (
-              <FlowCellBone key={i} action={false} />
-            ))}
-          </ol>
-        </section>
+        <div className="ord-score-wrap">
+          <section className="ord-score">
+            <div className="ord-score__lead">
+              <p className="ord-score__label">Han llegado</p>
+              <Bone className="mt-1 h-11 w-28" />
+              <Bone className="mt-2.5 h-1 w-full max-w-[13rem] rounded-full" />
+              <Bone className="mt-1.5 h-4 w-32" />
+            </div>
+            <div className="ord-pipe-wrap">
+              <ol className="ord-pipe" aria-hidden>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <FlowCellBone key={i} action={false} />
+                ))}
+              </ol>
+            </div>
+          </section>
+        </div>
       </section>
 
       <div className="ord-rail">
