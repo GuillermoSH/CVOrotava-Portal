@@ -11,7 +11,7 @@ type Stage = FlowStage & {
 /**
  * Marcador del pedido: cuánto ha llegado (cifra grande) y el recorrido de las prendas, de izquierda
  * a derecha: por llegar → sin personalizar → en serigrafía → listas → entregadas. Cada casilla
- * lleva a donde se hace el siguiente paso. En móvil las casillas van en rejilla de 3.
+ * lleva a donde se hace el siguiente paso. Si no caben, las casillas van en lista.
  */
 export function OrderFlowBar({ orderId, flow }: { orderId: string; flow: OrderFlow }) {
   const serigraphy = appRoutes.clothing.serigraphy;
@@ -52,27 +52,29 @@ export function OrderFlowBar({ orderId, flow }: { orderId: string; flow: OrderFl
   const pct = flow.ordered > 0 ? Math.min(100, Math.round((flow.received / flow.ordered) * 100)) : 0;
 
   return (
-    <section className="ord-score" aria-label="Llegada y recorrido de las prendas">
-      <div className="ord-score__lead">
-        <p className="ord-score__label">Han llegado</p>
-        <p className="ord-score__figure">
-          <span className="ropa-digit ord-score__big">{flow.received}</span>
-          <span className="ord-score__of">/ {flow.ordered}</span>
-        </p>
-        <div
-          className={cn("ord-meter ord-meter--thin", flow.missing === 0 && "ord-meter--complete")}
-          role="img"
-          aria-label={`${pct}% ha llegado`}
-        >
-          <span style={{ width: `${pct}%` }} />
+    <div className="ord-score-wrap">
+      <section className="ord-score" aria-label="Llegada y recorrido de las prendas">
+        <div className="ord-score__lead">
+          <p className="ord-score__label">Han llegado</p>
+          <p className="ord-score__figure">
+            <span className="ropa-digit ord-score__big">{flow.received}</span>
+            <span className="ord-score__of">/ {flow.ordered}</span>
+          </p>
+          <div
+            className={cn("ord-meter ord-meter--thin", flow.missing === 0 && "ord-meter--complete")}
+            role="img"
+            aria-label={`${pct}% ha llegado`}
+          >
+            <span style={{ width: `${pct}%` }} />
+          </div>
+          <p className={cn("ord-score__sub", flow.missing === 0 && "ord-score__sub--ok")}>
+            {flow.missing > 0 ? `Faltan ${flow.missing} · ${pct}%` : "Ha llegado todo"}
+            {flow.excess > 0 ? ` · ${flow.excess} de más` : ""}
+          </p>
         </div>
-        <p className={cn("ord-score__sub", flow.missing === 0 && "ord-score__sub--ok")}>
-          {flow.missing > 0 ? `Faltan ${flow.missing} · ${pct}%` : "Ha llegado todo"}
-          {flow.excess > 0 ? ` · ${flow.excess} de más` : ""}
-        </p>
-      </div>
 
-      <FlowPipeline stages={shown} ariaLabel="Recorrido de las prendas del pedido" />
-    </section>
+        <FlowPipeline stages={shown} ariaLabel="Recorrido de las prendas del pedido" />
+      </section>
+    </div>
   );
 }
