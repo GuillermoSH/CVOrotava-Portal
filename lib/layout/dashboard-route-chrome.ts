@@ -11,6 +11,7 @@ export type DashboardSkeletonKind =
   | "admin"
   | "hub"
   | "players"
+  | "tasks"
   | "player-form"
   | "player-detail"
   | "deliveries"
@@ -52,6 +53,14 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
       title: "Resumen del club",
       subtitle: "Lo pendiente en pagos, jugadores y ropa.",
       skeleton: "admin",
+    };
+  }
+
+  if (pathname === appRoutes.tasks) {
+    return {
+      title: "Tareas",
+      subtitle: "Lo que hay que hacer en el club. Marca cada una al terminarla.",
+      skeleton: "tasks",
     };
   }
 

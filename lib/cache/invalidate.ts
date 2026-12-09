@@ -12,6 +12,7 @@ import {
   playerNotesTag,
   playerTag,
   rosterSeasonTag,
+  tasksTag,
 } from "@/lib/cache/tags";
 
 /** Catálogo de prendas (use cache). Rutas no cacheadas siguen con path. */
@@ -69,6 +70,13 @@ export function invalidatePlayer(playerId: string) {
   updateTag(playerTag(playerId));
   revalidatePath(appRoutes.players.detail(playerId));
   revalidatePath("/admin/jugadores", "layout");
+}
+
+/** Tareas internas: su página y el bloque del inicio. */
+export function invalidateTasks() {
+  updateTag(tasksTag());
+  revalidatePath(appRoutes.tasks);
+  revalidatePath(appRoutes.admin);
 }
 
 /** Anotaciones de un jugador: su ficha y el filtro «Con anotaciones» del listado. */
