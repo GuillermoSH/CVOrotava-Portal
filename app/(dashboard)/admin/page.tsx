@@ -3,6 +3,7 @@ import Link from "next/link";
 import { buttonClassName } from "@/components/club/Button";
 import { HomeKpiStrip } from "@/components/dashboard/HomeKpiStrip";
 import { HomePending } from "@/components/dashboard/HomePending";
+import { HomeTasks } from "@/components/dashboard/HomeTasks";
 import { HomeWhatsappTasks } from "@/components/dashboard/HomeWhatsappTasks";
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { RuntimePage } from "@/components/shared/RuntimePage";
@@ -11,7 +12,11 @@ import { appRoutes } from "@/lib/constants";
 import { getClothingHubKpis } from "@/lib/clothing/snapshots";
 import { buildPendingGroups, summarizeRoster } from "@/lib/dashboard/pending";
 import { loadDailyWhatsappTasks, loadPaymentsDashboard } from "@/lib/payments/load";
+import { localDateKey } from "@/lib/payments/reminders/whatsapp-tasks";
+import { getRosterDb } from "@/lib/roster/repository/client";
 import { getRosterSnapshot } from "@/lib/roster/snapshots";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { listTasks } from "@/lib/tasks/repository";
 
 /**
  * Inicio: solo lo pendiente en toda la app. El control del dinero (cifras, gráficos, cobros) vive
@@ -22,12 +27,15 @@ async function AdminDashboardContent() {
   const canSeePayments = role === "admin" || role === "manager";
 
   const today = new Date();
-  const [clothingKpis, payments, roster, whatsapp] = await Promise.all([
+  const [clothingKpis, payments, roster, whatsapp, tasks, auth] = await Promise.all([
     getClothingHubKpis(),
     canSeePayments ? loadPaymentsDashboard(today) : null,
     getRosterSnapshot(),
     canSeePayments ? loadDailyWhatsappTasks(today) : null,
+    canSeePayments ? listTasks(createServiceRoleClient(), { doneLimit: 0 }) : [],
+    canSeePayments ? getRosterDb().then((db) => db.auth.getUser()) : null,
   ]);
+  const playerNames = new Map(roster.players.map((p) => [p.id, p.full_name]));
 
   const rosterSummary = summarizeRoster(roster.players);
   const groups = buildPendingGroups({
@@ -79,6 +87,15 @@ async function AdminDashboardContent() {
             openOrders: clothingKpis.openOrders,
           }}
         />
+        {canSeePayments ? (
+          <HomeTasks
+            tasks={tasks}
+            playerNames={playerNames}
+            today={localDateKey(today)}
+            currentUserId={auth?.data.user?.id ?? null}
+            isAdmin={role === "admin"}
+          />
+        ) : null}
         {whatsapp ? (
           <HomeWhatsappTasks
             tasks={whatsapp.tasks}

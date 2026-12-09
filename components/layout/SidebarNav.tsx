@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Home, Shirt, Users, Wallet } from "lucide-react";
+import { Home, ListChecks, Shirt, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 
 import { useDashboardNavigation } from "@/components/layout/DashboardNavigation";
@@ -26,16 +26,23 @@ export function SidebarNav({
     pathname === appRoutes.players.list || pathname.startsWith(`${appRoutes.players.list}/`);
   const paymentsActive =
     pathname === appRoutes.payments.list || pathname.startsWith(`${appRoutes.payments.list}/`);
+  const tasksActive = pathname === appRoutes.tasks || pathname.startsWith(`${appRoutes.tasks}/`);
 
   const items = [
     {
       href: homeHref,
       label: "Inicio",
       icon: Home,
-      active: homeActive && !clothingActive && !playersActive && !paymentsActive,
+      active: homeActive && !clothingActive && !playersActive && !paymentsActive && !tasksActive,
     },
     ...(showAdminNav
       ? [
+          {
+            href: appRoutes.tasks,
+            label: "Tareas",
+            icon: ListChecks,
+            active: tasksActive,
+          },
           {
             href: appRoutes.players.list,
             label: "Jugadores",

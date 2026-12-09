@@ -26,6 +26,11 @@ export function playerTag(id: string): string {
   return `roster:player:${id}`;
 }
 
+/** Tareas internas de dirección (página de tareas y bloque del inicio). */
+export function tasksTag(): string {
+  return "tasks:all";
+}
+
 /** Qué jugadores tienen anotaciones (filtro «Con anotaciones» del listado). */
 export function playerNotesTag(): string {
   return "roster:notes";

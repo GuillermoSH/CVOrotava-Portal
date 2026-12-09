@@ -9,6 +9,14 @@ export const appToast = {
   success: (message: string, description?: string) =>
     sileo.success(toastOpts(message, description)),
 
+  /** Éxito con botón «Deshacer» (dura unos segundos). */
+  undo: (message: string, description: string | undefined, onUndo: () => void) =>
+    sileo.success({
+      ...toastOpts(message, description),
+      duration: 6000,
+      button: { title: "Deshacer", onClick: onUndo },
+    }),
+
   error: (message: string, description?: string) =>
     sileo.error(toastOpts(message, description)),
 

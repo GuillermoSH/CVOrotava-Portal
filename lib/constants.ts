@@ -37,6 +37,7 @@ export const appRoutes = {
   parents: "/parents",
   admin: "/admin",
   profile: "/perfil",
+  tasks: "/admin/tareas",
   clothing: {
     hub: "/admin/ropa",
     orders: "/admin/ropa/pedidos",

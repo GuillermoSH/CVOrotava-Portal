@@ -15,6 +15,8 @@ export function ClothingBottomSheet({
   title,
   description,
   children,
+  headerActions,
+  headerMeta,
   primaryAction,
   secondaryAction,
   height = "default",
@@ -24,6 +26,10 @@ export function ClothingBottomSheet({
   title: string;
   description?: string;
   children?: React.ReactNode;
+  /** Botones fijados bajo el título: la cabecera se queda arriba al hacer scroll. */
+  headerActions?: React.ReactNode;
+  /** Contenido bajo el título dentro de la cabecera fija (p. ej. quién lleva la tarea). */
+  headerMeta?: React.ReactNode;
   primaryAction?: {
     label: string;
     onClick: () => void;
@@ -138,6 +144,9 @@ export function ClothingBottomSheet({
 
   if (!present || typeof document === "undefined") return null;
 
+  /** Con acciones de cabecera, título y botones quedan fijos y solo el contenido hace scroll. */
+  const fixedHeader = Boolean(headerActions);
+
   const sheetStyle =
     dragY > 0 || isDragging
       ? ({ transform: `translateY(${dragY}px)` } as const)
@@ -179,21 +188,27 @@ export function ClothingBottomSheet({
         <div
           className={cn(
             "clothing-sheet-body",
-            height === "full" && "clothing-sheet-body--fill",
+            (height === "full" || fixedHeader) && "clothing-sheet-body--fill",
           )}
         >
-          <div className="shrink-0">
+          <div className={cn("shrink-0", fixedHeader && "border-b border-[var(--club-border)] pb-3 pt-1 md:pt-0")}>
             <h2 id="clothing-sheet-title" className="text-lg font-semibold text-foreground">
               {title}
             </h2>
             {description ? (
               <p className="mt-1 text-sm text-muted-foreground">{description}</p>
             ) : null}
+            {headerMeta ? <div className="mt-1.5">{headerMeta}</div> : null}
+            {headerActions ? <div className="mt-3 flex flex-wrap items-center gap-2">{headerActions}</div> : null}
           </div>
           {children ? (
             <div
               className={cn(
-                height === "full" ? "mt-4 flex min-h-0 flex-1 flex-col" : "mt-4",
+                height === "full"
+                  ? "mt-4 flex min-h-0 flex-1 flex-col"
+                  : fixedHeader
+                    ? "-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-1"
+                    : "mt-4",
               )}
             >
               {children}

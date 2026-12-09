@@ -1291,6 +1291,47 @@ function OrderDetailBody() {
   );
 }
 
+/** Una fila de `TaskRow`: casilla, título y línea gris, menú «…». */
+function TaskRowBones({ rows }: { rows: number }) {
+  return (
+    <ul className={cn(foldCardClass, "divide-y divide-[var(--club-border)]")}>
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-start gap-1 px-1.5 py-0.5">
+          <span className="flex size-11 shrink-0 items-center justify-center">
+            <Bone className="size-5 rounded-full" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-1.5 py-2.5">
+            <Bone className="h-4 w-3/5" />
+            <Bone className="h-3 w-4/5" />
+            <span className="flex gap-1.5">
+              <Bone className="h-5 w-16 rounded-full" />
+              <Bone className="h-5 w-24 rounded-full" />
+            </span>
+          </span>
+          <span className="flex size-11 shrink-0 items-center justify-center">
+            <Bone className="size-4 rounded-md" />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** `TasksPageClient`: «Por hacer» a ancho fijo con el botón «Ver hechas» (las hechas empiezan ocultas). */
+function TasksBody() {
+  return (
+    <div className="grid items-start gap-8 lg:grid-cols-[40rem]">
+      <section className="flex min-w-0 flex-col gap-3">
+        <div className="flex h-8 items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-foreground">Por hacer</h2>
+          <Bone className="h-8 w-32 rounded-lg" />
+        </div>
+        <TaskRowBones rows={4} />
+      </section>
+    </div>
+  );
+}
+
 function SimpleCardBody({ title, description }: { title: string; description: string }) {
   return (
     <Card>
@@ -1311,6 +1352,7 @@ export function DashboardBodySkeleton({
 }) {
   const body = {
     admin: <AdminBody />,
+    tasks: <TasksBody />,
     payments: <PaymentsBody />,
     fees: <FeesBody />,
     reminders: <RemindersBody />,
