@@ -5,7 +5,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import { AppProviders } from "@/components/shared/AppProviders";
 import { ServiceWorkerRegister } from "@/components/shared/ServiceWorkerRegister";
-import { CLUB_NAME, CLUB_NAME_SHORT } from "@/lib/brand/club";
+import { APP_NAME, CLUB_NAME, CLUB_NAME_SHORT } from "@/lib/brand/club";
 import { sidebarInitScript } from "@/lib/layout/sidebar-init-script";
 
 import "./globals.css";
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   description: `Portal de ${CLUB_NAME}: familias y dirección. Pagos (anotación) y reserva de ropa.`,
   appleWebApp: {
     capable: true,
-    title: CLUB_NAME_SHORT,
+    title: APP_NAME,
     statusBarStyle: "black-translucent",
   },
   icons: {

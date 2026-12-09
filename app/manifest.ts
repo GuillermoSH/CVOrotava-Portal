@@ -1,11 +1,11 @@
 import type { MetadataRoute } from "next";
 
-import { CLUB_NAME, CLUB_NAME_SHORT } from "@/lib/brand/club";
+import { APP_NAME, CLUB_NAME } from "@/lib/brand/club";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: `${CLUB_NAME} — Portal`,
-    short_name: CLUB_NAME_SHORT,
+    short_name: APP_NAME,
     description: `Portal de ${CLUB_NAME}: familias y dirección.`,
     lang: "es",
     // "/" redirige a /login o a la home según el rol de la sesión.
