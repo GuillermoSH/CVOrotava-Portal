@@ -53,14 +53,11 @@ export function PlayerClothingSection({
   canWrite,
   holder = "player",
   coachHolderIds = [],
-  action,
 }: {
   /** En qué ficha se está viendo. */
   holder?: "player" | "coach";
   /** Líneas de la ficha de entrenador (`player_id` lleva la ficha que tiene cada una). */
   coachHolderIds?: string[];
-  /** Botón junto al título (p. ej. «Entregar ropa»). */
-  action?: React.ReactNode;
   possession: ClothingPossessionItem[];
   history: ClothingDeliveryHistoryItem[];
   lots: ClothingInventoryLotWithDetails[];
@@ -123,7 +120,6 @@ export function PlayerClothingSection({
             </p>
           </div>
         </div>
-        {action}
         <FormSelect
           label="Temporada"
           name="player-clothing-season"

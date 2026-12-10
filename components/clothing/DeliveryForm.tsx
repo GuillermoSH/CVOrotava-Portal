@@ -16,6 +16,7 @@ import { matchPlannedToStock } from "@/lib/clothing/plannedDeliveries";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatJerseyNumber } from "@/lib/clothing/formatJersey";
 import { formatProductName, formatProductShort } from "@/lib/clothing/formatProduct";
+import type { DeliveryCoach } from "@/lib/coaches/delivery";
 import {
   buildStockPools,
   formatPoolSource,
@@ -50,6 +51,7 @@ export function DeliveryForm({
   products,
   storageTree,
   players,
+  coaches,
   possession,
   planned = [],
 }: {
@@ -59,10 +61,12 @@ export function DeliveryForm({
   products: ClothingProduct[];
   storageTree: ClothingStorageLocationNode[];
   players: PlayerWithTeam[];
+  coaches: DeliveryCoach[];
   possession: ClothingPossessionItem[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  /** Ficha elegida: de jugador o de entrenador. */
   const [playerId, setPlayerId] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DeliveryLine[]>([]);
@@ -73,10 +77,18 @@ export function DeliveryForm({
     () => new Map(products.map((product) => [product.id, product])),
     [products],
   );
-  const player = useMemo(
-    () => players.find((item) => item.id === playerId) ?? null,
-    [players, playerId],
+  const recipients = useMemo(
+    () => [
+      ...players,
+      ...coaches.map((coach) => ({ ...coach, team: { name: "Entrenadores" } })),
+    ],
+    [players, coaches],
   );
+  const player = useMemo(
+    () => recipients.find((item) => item.id === playerId) ?? null,
+    [recipients, playerId],
+  );
+  const isCoach = coaches.some((coach) => coach.id === playerId);
   const allPossession = useMemo(
     () => possession.filter((item) => item.player_id === playerId),
     [possession, playerId],
@@ -200,7 +212,7 @@ export function DeliveryForm({
   function handleSubmit(e?: React.FormEvent) {
     e?.preventDefault();
     if (!playerId) {
-      appToast.error("Selecciona el jugador");
+      appToast.error("Selecciona a quién se entrega");
       return;
     }
     if (lines.length === 0) {
@@ -227,7 +239,7 @@ export function DeliveryForm({
 
     startTransition(async () => {
       const result = await deliverInventoryAction({
-        player_id: playerId,
+        ...(isCoach ? { coach_id: playerId } : { player_id: playerId }),
         notes: notes.trim() || undefined,
         lines: lines.map((line) => ({
           product_id: line.productId,
@@ -249,12 +261,12 @@ export function DeliveryForm({
     });
   }
 
-  if (players.length === 0) {
+  if (recipients.length === 0) {
     return (
       <div className="ropa-empty">
-        <p className="ropa-empty__title">No hay jugadores en la temporada</p>
+        <p className="ropa-empty__title">No hay a quién entregar</p>
         <p className="ropa-empty__body">
-          La entrega se registra a un jugador del roster. Cuando haya plantilla, vuelve aquí.
+          La entrega se registra a un jugador o entrenador. Cuando haya plantilla, vuelve aquí.
         </p>
       </div>
     );
@@ -289,10 +301,11 @@ export function DeliveryForm({
             <div className="dlv-step__main">
               <h2 className="dlv-step__title">¿A quién se entrega?</h2>
               <PlayerPicker
-                players={players}
+                players={recipients}
+                noun="persona"
                 value={playerId}
                 onChange={setPlayerId}
-                label="Jugador que recibe la ropa"
+                label="Persona que recibe la ropa"
                 hideLabel
               />
               {player ? (
@@ -349,7 +362,7 @@ export function DeliveryForm({
 
               {!player ? (
                 <p className="dlv-step__hint">
-                  Elige primero el jugador: verás lo que tiene previsto y su talla.
+                  Elige primero a quién: verás lo que tiene previsto y su talla.
                 </p>
               ) : (
                 <>
@@ -522,7 +535,7 @@ export function DeliveryForm({
               <div className="dlv-submit">
                 <p className="dlv-step__hint">
                   {!player
-                    ? "Falta el jugador."
+                    ? "Falta a quién se entrega."
                     : lines.length === 0
                       ? "Falta añadir alguna prenda."
                       : `${lineUnits} ${lineUnits === 1 ? "prenda" : "prendas"} para ${player.full_name}. Salen del stock al registrar.`}

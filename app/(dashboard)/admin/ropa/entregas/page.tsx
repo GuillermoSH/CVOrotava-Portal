@@ -13,6 +13,7 @@ import {
   getProductsSnapshot,
   getRosterSnapshot,
 } from "@/lib/clothing/snapshots";
+import { listDeliveryCoaches } from "@/lib/coaches/delivery";
 
 async function ClothingDeliveriesContent() {
   await requireClothingWriteAccess();
@@ -25,6 +26,7 @@ async function ClothingDeliveriesContent() {
     enrichPossession(),
     getClothingDb().then((db) => listPendingPlanned(db)),
   ]);
+  const coaches = await listDeliveryCoaches(new Set(players.map((player) => player.id)));
 
   return (
     <DashboardPage className="flex flex-col gap-8">
@@ -33,12 +35,14 @@ async function ClothingDeliveriesContent() {
         products={products}
         storageTree={storageTree}
         players={players}
+        coaches={coaches}
         possession={possession}
         planned={planned}
       />
       <DeliveryHistory
         deliveries={deliveries}
         players={players}
+        coaches={coaches}
         possession={possession}
         lots={lots}
         storageTree={storageTree}
