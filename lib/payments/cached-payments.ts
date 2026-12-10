@@ -4,6 +4,8 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import { paymentsTag, rosterSeasonTag } from "@/lib/cache/tags";
 import type { PaymentPlayer } from "@/lib/payments/player-fee-rows";
+import type { FeeChargeLike } from "@/lib/payments/fees";
+import { listSeasonCharges } from "@/lib/payments/repository/charges";
 import {
   listPlayerIdsWithPaidMatricula,
   listSeasonPaymentFacts,
@@ -53,6 +55,15 @@ export async function getCachedSeasonWaivers(season: string): Promise<[string, P
   cacheLife("minutes");
 
   return [...(await listSeasonWaivers(createServiceRoleClient(), season)).entries()];
+}
+
+/** Cobros a grupos de la temporada por jugador, como pares serializables. */
+export async function getCachedSeasonCharges(season: string): Promise<[string, FeeChargeLike[]][]> {
+  "use cache";
+  cacheTag(paymentsTag());
+  cacheLife("minutes");
+
+  return [...(await listSeasonCharges(createServiceRoleClient(), season)).entries()];
 }
 
 /** Cobros pagados de la temporada agrupados por jugador, como pares serializables. */

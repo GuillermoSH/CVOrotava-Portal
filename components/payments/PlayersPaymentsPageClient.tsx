@@ -9,6 +9,7 @@ import { Input } from "@/components/club/Input";
 import { Label } from "@/components/club/Label";
 import { SegmentedControl } from "@/components/club/SegmentedControl";
 import { ClothingBottomSheet } from "@/components/clothing/ClothingBottomSheet";
+import { GroupChargeSheet } from "@/components/payments/GroupChargeSheet";
 import { FlashPaymentSheet } from "@/components/payments/FlashPaymentSheet";
 import { MethodMark } from "@/components/payments/MethodMark";
 import { PaymentMatrix } from "@/components/payments/PaymentMatrix";
@@ -151,6 +152,7 @@ export function PlayersPaymentsPageClient({
   const [onlyPending, setOnlyPending] = useState(false);
   const [sessionDate, setSessionDate] = useState(todayIso);
   const [flashOpen, setFlashOpen] = useState(false);
+  const [chargeOpen, setChargeOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const selectAllRef = useRef<HTMLInputElement>(null);
 
@@ -492,6 +494,9 @@ export function PlayersPaymentsPageClient({
             <Link href={appRoutes.payments.reminders} className="text-sm text-brand hover:underline">
               Avisos
             </Link>
+            <button type="button" className="btn-secondary min-h-10" onClick={() => setChargeOpen(true)}>
+              Cobro a grupo
+            </button>
             <button
               type="button"
               className="btn-primary min-h-10"
@@ -627,6 +632,14 @@ export function PlayersPaymentsPageClient({
           </>
         )}
       </div>
+
+      {chargeOpen ? (
+        <GroupChargeSheet
+          rows={rows}
+          initialSelected={selected}
+          onClose={() => setChargeOpen(false)}
+        />
+      ) : null}
 
       <FlashPaymentSheet
         open={flashOpen}

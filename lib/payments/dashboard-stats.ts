@@ -115,6 +115,8 @@ export function buildPaymentsDashboard({
   for (const row of rows) {
     unassignedCount += row.unassigned.count;
     unassignedTotal += row.unassigned.total;
+    // Los cobros a grupos no son líneas de tarifa: su nombre viene en lo que debe el jugador.
+    for (const o of row.obligations) if (!lineLabel.has(o.code)) lineLabel.set(o.code, o.label);
     for (const payment of row.payments) {
       paymentsTotal += payment.amount;
       if (payment.paid_date?.startsWith(thisMonth)) monthTotal += payment.amount;
