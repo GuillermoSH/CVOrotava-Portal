@@ -47,3 +47,21 @@ describe("cobros a grupos", () => {
     expect(compute({ charges: [{ ...socks, due_date: "2027-01-31" }] })[0]?.overdue).toBe(false);
   });
 });
+
+describe("cobros de más justificados", () => {
+  const paid = (amount: number) => [
+    { amount, status: "paid", fee_code: code, billing_month: null },
+  ];
+  const justifications = [{ fee_code: code, billing_month: 0, amount: 5, reason: "Cambio de cuota" }];
+
+  it("sube la cuota hasta lo cobrado y deja de sobrar", () => {
+    const [o] = compute({ payments: paid(15), justifications });
+    expect(o).toMatchObject({ due: 15, paid: 15, remaining: 0, justified: 5 });
+  });
+
+  it("no crea deuda si se anula el cobro", () => {
+    const [o] = compute({ payments: [], justifications });
+    expect(o).toMatchObject({ due: 10, remaining: 10 });
+    expect(o?.justified).toBeUndefined();
+  });
+});

@@ -4,6 +4,7 @@ import { getCachedSeasonFeeLines } from "@/lib/payments/cached-fees";
 import {
   getCachedExemptPlayerIds,
   getCachedSeasonCharges,
+  getCachedSeasonJustifications,
   getCachedPaymentPlayers,
   getCachedSeasonPaymentFacts,
   getCachedSeasonWaivers,
@@ -30,13 +31,15 @@ import { getCurrentSeason } from "@/lib/season";
 /** Tarifa de la temporada − cobros anotados, por jugador: la base de todo el control económico. */
 export async function loadSeasonFeeData(today: Date) {
   const season = getCurrentSeason(today);
-  const [players, lines, paymentEntries, exemptIds, waiverEntries, chargeEntries] = await Promise.all([
+  const [players, lines, paymentEntries, exemptIds, waiverEntries, chargeEntries, justified] =
+    await Promise.all([
     getCachedPaymentPlayers(season),
     getCachedSeasonFeeLines(season),
     getCachedSeasonPaymentFacts(season),
     getCachedExemptPlayerIds(season),
     getCachedSeasonWaivers(season),
     getCachedSeasonCharges(season),
+    getCachedSeasonJustifications(season),
   ]);
 
   const rows = buildPlayerFeeRows({
@@ -48,6 +51,7 @@ export async function loadSeasonFeeData(today: Date) {
     exemptPlayerIds: new Set(exemptIds),
     waiversByPlayer: new Map(waiverEntries),
     chargesByPlayer: new Map(chargeEntries),
+    justificationsByPlayer: new Map(justified),
   });
   return { season, lines, rows };
 }

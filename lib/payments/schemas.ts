@@ -88,6 +88,11 @@ export const setWaiverSchema = waiverTargetSchema.extend({
     .default(null),
 });
 
+/** Explicar lo cobrado de más en un concepto/mes. */
+export const justifySchema = waiverTargetSchema.extend({
+  reason: z.string().trim().min(1, "Indica el motivo").max(200, "Máximo 200 caracteres"),
+});
+
 /** Volver a cobrar: deshace la anulación de ese concepto/mes. */
 export const removeWaiverSchema = waiverTargetSchema;
 

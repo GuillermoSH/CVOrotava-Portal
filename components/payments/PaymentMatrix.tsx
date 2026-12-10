@@ -288,6 +288,13 @@ function CellPopover({
         </div>
       ) : null}
 
+      {cell.obligation?.justified ? (
+        <p className="pay-popover__hint">
+          {formatEuros(cell.obligation.justified)} € de más justificados:{" "}
+          {cell.obligation.justifiedReason}
+        </p>
+      ) : null}
+
       {waived > 0 ? (
         <div className="pay-popover__waiver" role="group" aria-label="Importe anulado">
           <p className="pay-popover__waiver-title">
