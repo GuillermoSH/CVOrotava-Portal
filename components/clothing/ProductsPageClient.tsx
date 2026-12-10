@@ -40,7 +40,12 @@ import {
 } from "@/lib/clothing/constants";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
 import { searchIncludes } from "@/lib/text/search";
-import { formatSeasonShort, getCurrentSeason, getSeasonSelectOptions } from "@/lib/season";
+import {
+  defaultSeasonFilter,
+  formatSeasonShort,
+  getCurrentSeason,
+  getSeasonSelectOptions,
+} from "@/lib/season";
 import {
   toFieldError,
   validateProductFormInput,
@@ -154,7 +159,10 @@ export function ProductsPageClient({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ClothingProduct | null>(null);
   const [query, setQuery] = useState(initialQuery);
-  const [seasonFilter, setSeasonFilter] = useState<string>("all");
+  // Si se llega buscando algo, se mira en todas las temporadas.
+  const [seasonFilter, setSeasonFilter] = useState<string>(() =>
+    initialQuery ? "all" : defaultSeasonFilter(products.map((p) => p.season)),
+  );
   const [shopFilter, setShopFilter] = useState<"all" | "shop">("all");
 
   const seasonOptions = useMemo(

@@ -95,3 +95,22 @@ export function getSeasonSelectOptions(
       label: formatSeasonShort(value),
     }));
 }
+
+/**
+ * Temporada con la que abre un listado filtrable: la actual si tiene algo; si no (recién
+ * cambiada), todas, para no mostrar una pantalla vacía.
+ */
+export function defaultSeasonFilter(
+  seasons: readonly SeasonId[],
+  current: SeasonId = getCurrentSeason(),
+): SeasonId | "all" {
+  return seasons.includes(current) ? current : "all";
+}
+
+/**
+ * Temporada en la que ocurrió algo (una entrega, una devolución), por su fecha. Una prenda de
+ * una temporada anterior entregada hoy cuenta en la actual.
+ */
+export function seasonOfDate(iso: string): SeasonId {
+  return getCurrentSeason(new Date(iso));
+}

@@ -7,6 +7,7 @@ import { ReturnClothingSheet } from "@/components/clothing/ReturnClothingSheet";
 import { Badge } from "@/components/club/Badge";
 import { Button } from "@/components/club/Button";
 import { Input } from "@/components/club/Input";
+import { Pagination } from "@/components/club/Pagination";
 import { FormSelect } from "@/components/club/forms";
 import {
   Table,
@@ -21,7 +22,12 @@ import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatJerseyNumber } from "@/lib/clothing/formatJersey";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
 import type { DeliveryCoach } from "@/lib/coaches/delivery";
-import { formatSeasonShort, getSeasonSelectOptions } from "@/lib/season";
+import {
+  defaultSeasonFilter,
+  formatSeasonShort,
+  getSeasonSelectOptions,
+  seasonOfDate,
+} from "@/lib/season";
 import { searchIncludes } from "@/lib/text/search";
 import type {
   ClothingDeliveryHistoryItem,
@@ -30,6 +36,8 @@ import type {
   ClothingStorageLocationNode,
   PlayerWithTeam,
 } from "@/lib/types/db";
+
+const PAGE_SIZE = 25;
 
 function formatDeliveryDate(iso: string) {
   return new Date(iso).toLocaleDateString("es-ES", {
@@ -72,7 +80,9 @@ export function DeliveryHistory({
   storageTree: ClothingStorageLocationNode[];
 }) {
   const [playerFilter, setPlayerFilter] = useState("all");
-  const [seasonFilter, setSeasonFilter] = useState("all");
+  const [seasonFilter, setSeasonFilter] = useState<string>(() =>
+    defaultSeasonFilter(deliveries.map((item) => seasonOfDate(item.created_at))),
+  );
   const [kindFilter, setKindFilter] = useState("all");
   const [productQuery, setProductQuery] = useState("");
   const [jerseyQuery, setJerseyQuery] = useState("");
@@ -104,7 +114,7 @@ export function DeliveryHistory({
   );
 
   const seasonOptions = useMemo(() => {
-    const seasons = deliveries.map((item) => item.product.season);
+    const seasons = deliveries.map((item) => seasonOfDate(item.created_at));
     return [
       { value: "all", label: "Todas" },
       ...getSeasonSelectOptions(seasons, { pastCount: 4, futureCount: 0 }),
@@ -123,7 +133,7 @@ export function DeliveryHistory({
 
     return deliveries.filter((item) => {
       if (playerFilter !== "all" && item.player_id !== playerFilter) return false;
-      if (seasonFilter !== "all" && item.product.season !== seasonFilter) return false;
+      if (seasonFilter !== "all" && seasonOfDate(item.created_at) !== seasonFilter) return false;
       if (kindFilter !== "all" && item.kind !== kindFilter) return false;
 
       if (productQ) {
@@ -157,6 +167,21 @@ export function DeliveryHistory({
     dateFrom,
     dateTo,
   ]);
+
+  // La página vale para unos filtros concretos: al cambiarlos se vuelve a la primera.
+  const filterKey = [
+    playerFilter,
+    seasonFilter,
+    kindFilter,
+    productQuery,
+    jerseyQuery,
+    dateFrom,
+    dateTo,
+  ].join("|");
+  const [paging, setPaging] = useState({ key: filterKey, page: 1 });
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const page = paging.key === filterKey ? Math.min(paging.page, pageCount) : 1;
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const hasFilters =
     playerFilter !== "all" ||
@@ -283,7 +308,7 @@ export function DeliveryHistory({
       ) : (
         <>
           <div className="reveal-children flex flex-col gap-2 md:hidden">
-            {filtered.map((item) => {
+            {paged.map((item) => {
               const open = item.kind === "delivery" ? possessionByDelivery.get(item.id) : null;
               return (
                 <article key={item.id} className="clothing-list-card flex flex-col gap-1.5">
@@ -355,12 +380,12 @@ export function DeliveryHistory({
                     <TableHead>Talla</TableHead>
                     <TableHead>Dorsal</TableHead>
                     <TableHead>Uds</TableHead>
-                    <TableHead>Temp.</TableHead>
+                    <TableHead>Prenda de</TableHead>
                     <TableHead className="w-[1%]" />
                   </TableRow>
                 </TableHeader>
                 <TableBody className="reveal-children">
-                  {filtered.map((item) => {
+                  {paged.map((item) => {
                     const open = item.kind === "delivery" ? possessionByDelivery.get(item.id) : null;
                     return (
                       <TableRow key={item.id}>
@@ -415,6 +440,15 @@ export function DeliveryHistory({
           </div>
         </>
       )}
+
+      <div className="flex justify-end">
+        <Pagination
+          page={page}
+          pageCount={pageCount}
+          onChange={(next) => setPaging({ key: filterKey, page: next })}
+          label="Historial de entregas"
+        />
+      </div>
 
       <ReturnClothingSheet
         holder={holderOf(returnItem)}
