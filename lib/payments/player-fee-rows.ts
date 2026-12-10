@@ -63,6 +63,7 @@ export function buildPlayerFeeRows({
   exemptPlayerIds,
   waiversByPlayer,
   chargesByPlayer,
+  justificationsByPlayer,
 }: {
   players: readonly PaymentPlayer[];
   lines: readonly SeasonFeeLine[];
@@ -75,6 +76,8 @@ export function buildPlayerFeeRows({
   waiversByPlayer?: ReadonlyMap<string, readonly FeeWaiverLike[]>;
   /** Cobros a grupos por jugador (`payment_charges`). */
   chargesByPlayer?: ReadonlyMap<string, readonly FeeChargeLike[]>;
+  /** Cobros de más justificados por jugador. */
+  justificationsByPlayer?: ReadonlyMap<string, readonly FeeWaiverLike[]>;
 }): PlayerFeeRow[] {
   return players.map((player) => {
     const exempt = exemptPlayerIds?.has(player.id) ?? false;
@@ -103,6 +106,7 @@ export function buildPlayerFeeRows({
               today,
               waivers: waiversByPlayer?.get(player.id),
               charges: chargesByPlayer?.get(player.id),
+              justifications: justificationsByPlayer?.get(player.id),
             }),
       unassigned: unassignedPaidPayments(payments, lines),
     };

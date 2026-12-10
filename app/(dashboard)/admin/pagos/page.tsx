@@ -6,6 +6,7 @@ import { buildPlayerFeeRows } from "@/lib/payments/player-fee-rows";
 import {
   getCachedExemptPlayerIds,
   getCachedSeasonCharges,
+  getCachedSeasonJustifications,
   getCachedPaymentPlayers,
   getCachedSeasonPaymentFacts,
   getCachedSeasonWaivers,
@@ -16,13 +17,15 @@ async function PaymentsContent() {
   await requirePaymentsWriteAccess();
 
   const season = getCurrentSeason();
-  const [players, lines, paymentEntries, exemptIds, waiverEntries, chargeEntries] = await Promise.all([
+  const [players, lines, paymentEntries, exemptIds, waiverEntries, chargeEntries, justified] =
+    await Promise.all([
     getCachedPaymentPlayers(season),
     getCachedSeasonFeeLines(season),
     getCachedSeasonPaymentFacts(season),
     getCachedExemptPlayerIds(season),
     getCachedSeasonWaivers(season),
     getCachedSeasonCharges(season),
+    getCachedSeasonJustifications(season),
   ]);
   const paymentsByPlayer = new Map(paymentEntries);
 
@@ -35,6 +38,7 @@ async function PaymentsContent() {
     exemptPlayerIds: new Set(exemptIds),
     waiversByPlayer: new Map(waiverEntries),
     chargesByPlayer: new Map(chargeEntries),
+    justificationsByPlayer: new Map(justified),
   });
 
   // Los exentos no salen en la matriz ni en el registro de cobros; se gestionan en su ficha.

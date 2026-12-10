@@ -184,6 +184,9 @@ export type FeeObligation = {
   waived: number;
   /** Motivo de la anulación, si lo hay. */
   waivedReason: string | null;
+  /** Cobrado de más que se ha justificado; ya va sumado en `due`. */
+  justified?: number;
+  justifiedReason?: string | null;
   /**
    * Vencido: únicos desde el día 10 del mes de `due_date` (o siempre si no hay fecha);
    * mensualidades desde el día 10 de su mes.
@@ -234,6 +237,31 @@ function waiverFor(
   };
 }
 
+/**
+ * Suma a la cuota lo justificado, solo hasta lo realmente cobrado de más: si luego se anula el
+ * cobro, la justificación no crea deuda.
+ */
+function applyJustification(
+  obligation: FeeObligation,
+  justifications: readonly FeeWaiverLike[],
+): FeeObligation {
+  const found = justifications.find(
+    (j) => j.fee_code === obligation.code && j.billing_month === (obligation.month ?? 0),
+  );
+  if (!found) return obligation;
+  const justified = Math.min(
+    roundCents(found.amount),
+    Math.max(0, roundCents(obligation.paid - obligation.due)),
+  );
+  if (justified === 0) return obligation;
+  return {
+    ...obligation,
+    due: roundCents(obligation.due + justified),
+    justified,
+    justifiedReason: found.reason ?? null,
+  };
+}
+
 /** Todo lo que cubre la tarifa del jugador, con lo ya cobrado y el resto por concepto/mes. */
 export function computeObligations({
   season,
@@ -244,6 +272,7 @@ export function computeObligations({
   today,
   waivers = [],
   charges = [],
+  justifications = [],
 }: {
   season: SeasonId;
   audience: FeeAudience | null;
@@ -255,6 +284,8 @@ export function computeObligations({
   waivers?: readonly FeeWaiverLike[];
   /** Cobros a grupos que incluyen al jugador; se deben aunque no tenga tarifa. */
   charges?: readonly FeeChargeLike[];
+  /** Cobros de más justificados (`payment_justifications`). */
+  justifications?: readonly FeeWaiverLike[];
 }): FeeObligation[] {
   const out: FeeObligation[] = [];
   const audienceLines = lines
@@ -327,7 +358,7 @@ export function computeObligations({
     });
   }
 
-  return out;
+  return out.map((obligation) => applyJustification(obligation, justifications));
 }
 
 export function openObligations(obligations: readonly FeeObligation[]): FeeObligation[] {

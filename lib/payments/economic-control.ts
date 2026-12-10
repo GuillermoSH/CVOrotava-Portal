@@ -53,7 +53,17 @@ export type UnassignedEntry = PlayerRef & {
 
 export type OverpaidPayment = PaymentRef & { code: string | null; month: number | null };
 
+export type JustifiedEntry = PlayerRef & {
+  concept: string;
+  code: string;
+  month: number | null;
+  amount: number;
+  reason: string | null;
+};
+
 export type OverpaidEntry = PlayerRef & {
+  code: string;
+  month: number | null;
   concept: string;
   due: number;
   paid: number;
@@ -74,6 +84,8 @@ export type EconomicControl = {
   unassignedTotal: number;
   overpaid: OverpaidEntry[];
   overpaidTotal: number;
+  /** Cobros de más ya explicados (no cuentan como aviso). */
+  justified: JustifiedEntry[];
 };
 
 function roundCents(value: number): number {
@@ -108,6 +120,7 @@ export function buildEconomicControl({
   const matricula: MatriculaEntry[] = [];
   const unassigned: UnassignedEntry[] = [];
   const overpaid: OverpaidEntry[] = [];
+  const justified: JustifiedEntry[] = [];
 
   for (const row of rows) {
     const who: PlayerRef = { playerId: row.id, name: row.full_name, teamName: row.team_name };
@@ -139,6 +152,16 @@ export function buildEconomicControl({
         .map((o) => ({ code: o.code, month: o.month, label: obligationConcept(o), remaining: o.remaining }));
 
     for (const o of row.obligations) {
+      if (o.justified) {
+        justified.push({
+          ...who,
+          concept: obligationConcept(o),
+          code: o.code,
+          month: o.month,
+          amount: o.justified,
+          reason: o.justifiedReason ?? null,
+        });
+      }
       const excess = roundCents(o.paid - o.due);
       if (excess <= 0) continue;
       const payments = row.payments
@@ -147,6 +170,8 @@ export function buildEconomicControl({
       overpaid.push({
         ...who,
         concept: obligationConcept(o),
+        code: o.code,
+        month: o.month,
         due: o.due,
         paid: o.paid,
         excess,
@@ -207,6 +232,7 @@ export function buildEconomicControl({
     unassignedTotal: sum(unassigned.map((e) => e.payment.amount)),
     overpaid,
     overpaidTotal: sum(overpaid.map((e) => e.excess)),
+    justified: justified.sort((a, b) => a.name.localeCompare(b.name, "es")),
   };
 }
 
