@@ -20,6 +20,7 @@ import { STOCK_MOVEMENT_KIND_LABELS } from "@/lib/clothing/constants";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatJerseyNumber } from "@/lib/clothing/formatJersey";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
+import type { DeliveryCoach } from "@/lib/coaches/delivery";
 import { formatSeasonShort, getSeasonSelectOptions } from "@/lib/season";
 import { searchIncludes } from "@/lib/text/search";
 import type {
@@ -58,12 +59,14 @@ function toDateInputValue(iso: string) {
 export function DeliveryHistory({
   deliveries,
   players,
+  coaches,
   possession,
   lots,
   storageTree,
 }: {
   deliveries: ClothingDeliveryHistoryItem[];
   players: PlayerWithTeam[];
+  coaches: DeliveryCoach[];
   possession: ClothingPossessionItem[];
   lots: ClothingInventoryLotWithDetails[];
   storageTree: ClothingStorageLocationNode[];
@@ -83,14 +86,21 @@ export function DeliveryHistory({
     [possession],
   );
 
+  const coachHolderIds = useMemo(
+    () => new Set(deliveries.flatMap((item) => item.coach_id ?? [])),
+    [deliveries],
+  );
+  const holderOf = (item: ClothingPossessionItem | null): "player" | "coach" =>
+    item && coachHolderIds.has(item.player_id) ? "coach" : "player";
+
   const playerOptions = useMemo(
     () => [
-      { value: "all", label: "Todos los jugadores" },
-      ...[...players]
+      { value: "all", label: "Todos" },
+      ...[...players, ...coaches]
         .sort((a, b) => a.full_name.localeCompare(b.full_name, "es"))
-        .map((player) => ({ value: player.id, label: player.full_name })),
+        .map((person) => ({ value: person.id, label: person.full_name })),
     ],
-    [players],
+    [players, coaches],
   );
 
   const seasonOptions = useMemo(() => {
@@ -178,7 +188,7 @@ export function DeliveryHistory({
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <FormSelect
-          label="Jugador"
+          label="Persona"
           name="delivery-history-player"
           id="delivery-history-player"
           value={playerFilter}
@@ -261,7 +271,7 @@ export function DeliveryHistory({
           </p>
           <p className="mt-1.5 text-sm text-muted-foreground">
             {hasFilters
-              ? "Prueba otro jugador, temporada, tipo o rango de fechas."
+              ? "Prueba otra persona, temporada, tipo o rango de fechas."
               : "Las entregas y devoluciones aparecerán aquí."}
           </p>
           {hasFilters ? (
@@ -340,7 +350,7 @@ export function DeliveryHistory({
                   <TableRow>
                     <TableHead>Fecha</TableHead>
                     <TableHead>Tipo</TableHead>
-                    <TableHead>Jugador</TableHead>
+                    <TableHead>Persona</TableHead>
                     <TableHead>Prenda</TableHead>
                     <TableHead>Talla</TableHead>
                     <TableHead>Dorsal</TableHead>
@@ -407,12 +417,14 @@ export function DeliveryHistory({
       )}
 
       <ReturnClothingSheet
+        holder={holderOf(returnItem)}
         open={returnItem != null}
         onClose={() => setReturnItem(null)}
         item={returnItem}
         storageTree={storageTree}
       />
       <ChangeClothingSizeSheet
+        holder={holderOf(sizeItem)}
         open={sizeItem != null}
         onClose={() => setSizeItem(null)}
         item={sizeItem}

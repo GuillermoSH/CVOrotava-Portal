@@ -11,10 +11,12 @@ import { Input } from "@/components/club/Input";
 import { Label } from "@/components/club/Label";
 import { searchIncludes } from "@/lib/text/search";
 import { cn } from "@/lib/utils";
-import type { PlayerWithTeam } from "@/lib/types/db";
 
 /** Letras mínimas antes de listar a nadie: obliga a filtrar en vez de recorrer toda la plantilla. */
 const MIN_QUERY = 3;
+
+/** Un jugador, o cualquiera que se pueda elegir igual (`team` hace de grupo). */
+type PickerPerson = { id: string; full_name: string; team?: { name: string } | null };
 
 export function PlayerPicker({
   players,
@@ -23,8 +25,11 @@ export function PlayerPicker({
   id = "player",
   label = "Jugador",
   hideLabel = false,
+  noun = "jugador",
 }: {
-  players: PlayerWithTeam[];
+  players: PickerPerson[];
+  /** Cómo llamar a quien se elige («jugador», «persona»). */
+  noun?: "jugador" | "persona";
   value: string;
   onChange: (playerId: string) => void;
   id?: string;
@@ -42,7 +47,7 @@ export function PlayerPicker({
   const groups = useMemo(() => {
     if (query.trim().length < MIN_QUERY) return [];
     const filtered = players.filter((player) => searchIncludes(player.full_name, query));
-    const byTeam = new Map<string, PlayerWithTeam[]>();
+    const byTeam = new Map<string, PickerPerson[]>();
     for (const player of filtered) {
       const key = player.team?.name ?? "Sin equipo";
       const list = byTeam.get(key) ?? [];
@@ -56,7 +61,7 @@ export function PlayerPicker({
     ? selected.team
       ? `${selected.full_name} · ${selected.team.name}`
       : selected.full_name
-    : "Selecciona jugador…";
+    : `Selecciona ${noun}…`;
 
   function select(playerId: string) {
     onChange(playerId);
@@ -89,7 +94,7 @@ export function PlayerPicker({
           setSheetOpen(false);
           setQuery("");
         }}
-        title="Seleccionar jugador"
+        title={`Seleccionar ${noun}`}
         secondaryAction={{
           label: "Cerrar",
           onClick: () => {
@@ -104,7 +109,7 @@ export function PlayerPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Nombre o apellido"
-            aria-label="Buscar jugador"
+            aria-label={`Buscar ${noun}`}
             className="min-h-11"
             autoFocus
           />
@@ -116,7 +121,7 @@ export function PlayerPicker({
             </p>
           ) : groups.length === 0 ? (
             <p className="player-picker__hint" aria-live="polite">
-              Ningún jugador coincide con «{query.trim()}».
+              {noun === "persona" ? "Nadie" : "Ningún jugador"} coincide con «{query.trim()}».
             </p>
           ) : (
             <div className="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto">

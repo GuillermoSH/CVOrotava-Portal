@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PlayerClothingSection } from "@/components/clothing/PlayerClothingSection";
-import { CoachDeliveryButton } from "@/components/coaches/CoachDeliverySheet";
 import { CoachForm } from "@/components/coaches/CoachForm";
 import { PlayerNeighborNav } from "@/components/roster/PlayerNeighborNav";
 import { PlayerNotesNotice } from "@/components/roster/PlayerNotesNotice";
@@ -23,11 +22,7 @@ import { requireRosterWriteAccess } from "@/lib/roster/auth";
 import { createClient } from "@/lib/supabase/server";
 
 /** Ropa del entrenador, stock y árbol de almacén: pesan más que la ficha, así que streamean. */
-async function CoachClothing({ coachId, name, canDeliver }: {
-  coachId: string;
-  name: string;
-  canDeliver: boolean;
-}) {
+async function CoachClothing({ coachId }: { coachId: string }) {
   const [clothing, lots, storageTree] = await Promise.all([
     enrichCoachClothing(coachId),
     enrichDeliverableInventory(),
@@ -43,16 +38,6 @@ async function CoachClothing({ coachId, name, canDeliver }: {
       lots={lots}
       storageTree={storageTree}
       canWrite
-      action={
-        canDeliver ? (
-          <CoachDeliveryButton
-            coachId={coachId}
-            coachName={name}
-            lots={lots}
-            storageTree={storageTree}
-          />
-        ) : null
-      }
     />
   );
 }
@@ -109,12 +94,7 @@ async function CoachDetailContent({ params }: { params: Promise<{ id: string }> 
         isAdmin={role === "admin"}
       />
       <Suspense fallback={<Bone className="h-32 w-full rounded-lg" />}>
-        <CoachClothing
-          coachId={coach.id}
-          name={`${coach.first_name} ${coach.last_name}`}
-          // Quien también es jugador en activo recibe la ropa desde su ficha de jugador.
-          canDeliver={coach.is_active && !linkedPlayer?.isActive}
-        />
+        <CoachClothing coachId={coach.id} />
       </Suspense>
     </CoachForm>
   );

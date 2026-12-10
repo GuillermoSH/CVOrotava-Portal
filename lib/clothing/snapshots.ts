@@ -29,6 +29,7 @@ import type {
   ClothingOrderWithLines,
   ClothingOrderWithLinesAndEvents,
   ClothingPossessionItem,
+  ClothingStockMovement,
   ClothingProduct,
   ClothingStorageLocationNode,
   PlayerWithTeam,
@@ -65,6 +66,14 @@ export async function enrichDeliverableInventory(): Promise<ClothingInventoryLot
   return (await getCachedInventorySnapshot()).filter(isDeliverableLot);
 }
 
+/** `player_id` pasa a llevar la ficha que tiene la prenda: jugador o entrenador. */
+function byHolder(movements: ClothingStockMovement[]): ClothingStockMovement[] {
+  return movements.map((movement) => ({
+    ...movement,
+    player_id: movement.coach_id ?? movement.player_id,
+  }));
+}
+
 export async function enrichDeliveryHistory(): Promise<ClothingDeliveryHistoryItem[]> {
   const db = await getClothingDb();
   const [movements, products, players] = await Promise.all([
@@ -75,7 +84,7 @@ export async function enrichDeliveryHistory(): Promise<ClothingDeliveryHistoryIt
   const productMap = productMapFromList(products);
   const playerNameById = new Map(players.map((player) => [player.id, player.full_name]));
 
-  return movements
+  return byHolder(movements)
     .map((movement) => {
       const product = productMap.get(movement.product_id);
       if (!product) return null;
@@ -103,7 +112,7 @@ export async function enrichPossession(
   ]);
   const productMap = productMapFromList(products);
   const playerNameById = new Map(players.map((player) => [player.id, player.full_name]));
-  const items = computePossessionFromMovements(movements, productMap, playerNameById);
+  const items = computePossessionFromMovements(byHolder(movements), productMap, playerNameById);
   return filterPossessionBySeason(items, season);
 }
 
@@ -142,10 +151,7 @@ async function enrichClothing(
   ]);
   const productMap = productMapFromList(products);
   const playerNameById = new Map(players.map((player) => [player.id, player.full_name]));
-  const owned = movements.map((movement) => ({
-    ...movement,
-    player_id: movement.coach_id ?? movement.player_id,
-  }));
+  const owned = byHolder(movements);
 
   const history = owned.flatMap((movement) => {
     const product = productMap.get(movement.product_id);
