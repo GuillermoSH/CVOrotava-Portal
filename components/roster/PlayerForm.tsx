@@ -1457,7 +1457,12 @@ export function PlayerForm({
             }
             onApplyGeneralToAll={() => {
               if (!size) return;
-              setGarmentSizes(Object.fromEntries(GARMENT_CATEGORIES.map((c) => [c, size])) as PlayerGarmentSizes);
+              setGarmentSizes((prev) => ({
+                ...prev,
+                ...Object.fromEntries(
+                  GARMENT_CATEGORIES.filter((c) => c !== "socks").map((c) => [c, size]),
+                ),
+              }));
             }}
             readOnly={readOnly}
           />

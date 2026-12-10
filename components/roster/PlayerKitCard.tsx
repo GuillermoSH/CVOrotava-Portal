@@ -6,7 +6,7 @@ import type { FieldError } from "react-hook-form";
 import { Button } from "@/components/club/Button";
 import { FormInput } from "@/components/club/forms";
 import { SizePicker } from "@/components/clothing/SizePicker";
-import { CLOTHING_CATEGORY_LABELS } from "@/lib/clothing/constants";
+import { sizesForCategory, CLOTHING_CATEGORY_LABELS } from "@/lib/clothing/constants";
 import { GARMENT_CATEGORIES, type GarmentCategory } from "@/lib/roster/garment-sizes";
 import type { ClothingSize } from "@/lib/types/db";
 import { SectionHeading } from "@/components/roster/ToggleRow";
@@ -69,6 +69,7 @@ export function PlayerKitCard({
           value={generalSize}
           onChange={onGeneralSizeChange}
           id="player-size"
+          sizes={sizesForCategory()}
           clearable={!readOnly}
           disabled={readOnly}
         />
@@ -91,6 +92,7 @@ export function PlayerKitCard({
         {GARMENT_CATEGORIES.map((category) => (
           <SizePicker
             key={category}
+            sizes={sizesForCategory(category)}
             label={CLOTHING_CATEGORY_LABELS[category]}
             value={garmentSizes[category] ?? ""}
             onChange={(size) => onGarmentSizeChange(category, size)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { sizesForCategory } from "@/lib/clothing/constants";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -246,7 +247,11 @@ export function OrderForm({
                   <ProductPicker
                     products={products}
                     value={line.productId}
-                    onChange={(productId) => updateLine(index, { productId })}
+                    onChange={(productId) => {
+                      const category = products.find((p) => p.id === productId)?.category;
+                      const fits = line.size !== "" && sizesForCategory(category).includes(line.size);
+                      updateLine(index, { productId, size: fits ? line.size : "" });
+                    }}
                     id={`product-${index}`}
                     labelClassName="sm:sr-only"
                   />
@@ -254,6 +259,7 @@ export function OrderForm({
                 <div className="ord-edit__size" role="cell">
                   <SizePicker
                     value={line.size}
+                    sizes={sizesForCategory(products.find((p) => p.id === line.productId)?.category)}
                     onChange={(size) => updateLine(index, { size })}
                     id={`size-${index}`}
                     labelClassName="sm:sr-only"

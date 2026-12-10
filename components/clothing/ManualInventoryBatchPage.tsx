@@ -15,6 +15,7 @@ import { createManualInventoryBatchAction } from "@/lib/actions/clothing/invento
 import {
   CLOTHING_SIZE_GROUPS,
   CLOTHING_SIZE_LABELS,
+  sizesForCategory,
 } from "@/lib/clothing/constants";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
 import {
@@ -410,7 +411,13 @@ export function ManualInventoryBatchPage({
                 <div>
                   <p className="ropa-section-label">Cantidades por talla</p>
                   <div className="mt-3.5 flex flex-col gap-3.5">
-                    {CLOTHING_SIZE_GROUPS.map((group) => {
+                    {CLOTHING_SIZE_GROUPS.map((entry) => {
+                      const allowed = sizesForCategory(selectedProduct?.category);
+                      const group = {
+                        ...entry,
+                        sizes: entry.sizes.filter((size) => allowed.includes(size)),
+                      };
+                      if (group.sizes.length === 0) return null;
                       const filled = group.sizes.some((size) => sizeQtys[size]?.trim());
                       const open = openSizeGroups.has(group.id) || filled;
                       return (
