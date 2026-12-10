@@ -1,5 +1,7 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+
 import { invalidateClothingInventory, invalidateClothingOrders } from "@/lib/cache/invalidate";
 import { requireClothingWriteAccess } from "@/lib/clothing/auth";
 import { plannedIdsFulfilledBy, plannedIdsReopenedBy } from "@/lib/clothing/plannedDeliveries";
@@ -36,6 +38,8 @@ import {
   returnInventorySchema,
   writeOffInventorySchema,
 } from "@/lib/clothing/schemas";
+import { getCoach, updateCoach } from "@/lib/coaches/repository";
+import { appRoutes } from "@/lib/constants";
 
 export type ActionResult =
   | { ok: true; id?: string }
@@ -166,6 +170,35 @@ async function currentUserId(db: Awaited<ReturnType<typeof getClothingDb>>): Pro
   return data.user?.id ?? null;
 }
 
+type ClothingDb = Awaited<ReturnType<typeof getClothingDb>>;
+
+/** Jugador o entrenador que recibe o devuelve ropa. */
+async function resolveHolder(db: ClothingDb, ids: { player_id?: string; coach_id?: string }) {
+  if (ids.coach_id) {
+    const coach = await getCoach(ids.coach_id);
+    if (!coach) return null;
+    return {
+      ids: { player_id: null, coach_id: coach.id },
+      name: `${coach.first_name} ${coach.last_name}`,
+      isActive: coach.is_active,
+      player: null,
+    };
+  }
+  const player = ids.player_id ? await getPlayerById(db, ids.player_id) : null;
+  if (!player) return null;
+  return {
+    ids: { player_id: player.id, coach_id: null },
+    name: player.full_name,
+    isActive: player.is_active,
+    player,
+  };
+}
+
+function revalidateHolder(ids: { player_id: string | null; coach_id: string | null }) {
+  revalidateClothing(ids.player_id ?? undefined);
+  if (ids.coach_id) revalidatePath(appRoutes.coaches.detail(ids.coach_id));
+}
+
 export async function deliverInventoryAction(input: unknown): Promise<ActionResult> {
   try {
     await requireClothingWriteAccess();
@@ -175,9 +208,10 @@ export async function deliverInventoryAction(input: unknown): Promise<ActionResu
     }
 
     const db = await getClothingDb();
-    const player = await getPlayerById(db, parsed.data.player_id);
-    if (!player) return { ok: false, error: "Jugador no encontrado" };
-    if (!player.is_active) return { ok: false, error: "El jugador no está activo" };
+    const holder = await resolveHolder(db, parsed.data);
+    if (!holder) return { ok: false, error: "Persona no encontrada" };
+    if (!holder.isActive) return { ok: false, error: "La ficha está de baja" };
+    const { player } = holder;
 
     const lines = parsed.data.lines.map((line) => ({
       productId: line.product_id,
@@ -187,19 +221,22 @@ export async function deliverInventoryAction(input: unknown): Promise<ActionResu
       jerseyNumber: line.jersey_number ?? null,
     }));
 
-    await assertTeamJerseyAvailable(db, {
-      player,
-      lines: lines.map((line) => ({
-        productId: line.productId,
-        size: line.size,
-        jerseyNumber: line.jerseyNumber,
-      })),
-    });
+    // El dorsal por equipo y las entregas previstas son solo de jugadores.
+    if (player) {
+      await assertTeamJerseyAvailable(db, {
+        player,
+        lines: lines.map((line) => ({
+          productId: line.productId,
+          size: line.size,
+          jerseyNumber: line.jerseyNumber,
+        })),
+      });
+    }
 
     await applyStockOutLines(db, {
       kind: "delivery",
-      player_id: player.id,
-      recipient_name: player.full_name,
+      ...holder.ids,
+      recipient_name: holder.name,
       notes: parsed.data.notes,
       created_by: await currentUserId(db),
       lines,
@@ -209,7 +246,7 @@ export async function deliverInventoryAction(input: unknown): Promise<ActionResu
     // registrada: no se devuelve error (la previsión quedaría pendiente y se puede entregar de
     // nuevo solo si hay stock).
     try {
-      const pending = await listPendingPlannedForPlayer(db, player.id);
+      const pending = player ? await listPendingPlannedForPlayer(db, player.id) : [];
       const fulfilled = plannedIdsFulfilledBy(
         pending,
         lines.map((line) => ({
@@ -224,7 +261,7 @@ export async function deliverInventoryAction(input: unknown): Promise<ActionResu
       /* la entrega no se deshace por esto */
     }
 
-    revalidateClothing(player.id);
+    revalidateHolder(holder.ids);
     revalidateOrdersForPlanned();
     return { ok: true };
   } catch (e) {
@@ -285,8 +322,9 @@ export async function returnInventoryAction(input: unknown): Promise<ActionResul
     }
 
     const db = await getClothingDb();
-    const player = await getPlayerById(db, parsed.data.player_id);
-    if (!player) return { ok: false, error: "Jugador no encontrado" };
+    const holder = await resolveHolder(db, parsed.data);
+    if (!holder) return { ok: false, error: "Persona no encontrada" };
+    const { player } = holder;
 
     const product = await getProductById(db, parsed.data.product_id);
     if (!product) return { ok: false, error: "Prenda no encontrada" };
@@ -300,7 +338,8 @@ export async function returnInventoryAction(input: unknown): Promise<ActionResul
     }
 
     const id = await applyStockReturn(db, {
-      player_id: player.id,
+      ...holder.ids,
+      recipient_name: holder.name,
       product_id: parsed.data.product_id,
       size: parsed.data.size,
       quantity: parsed.data.quantity,
@@ -314,7 +353,7 @@ export async function returnInventoryAction(input: unknown): Promise<ActionResul
     // Lo devuelto reabre la prevista que se había dado por entregada: el jugador sigue sin la
     // prenda. Si esto fallara, la devolución ya está registrada y no se deshace.
     try {
-      const delivered = await listDeliveredPlannedForPlayer(db, player.id);
+      const delivered = player ? await listDeliveredPlannedForPlayer(db, player.id) : [];
       await reopenPlanned(
         db,
         plannedIdsReopenedBy(delivered, {
@@ -328,7 +367,7 @@ export async function returnInventoryAction(input: unknown): Promise<ActionResul
       /* la devolución no se deshace por esto */
     }
 
-    revalidateClothing(player.id);
+    revalidateHolder(holder.ids);
     revalidateOrdersForPlanned();
     return { ok: true, id };
   } catch (e) {
@@ -345,9 +384,10 @@ export async function changePlayerClothingSizeAction(input: unknown): Promise<Ac
     }
 
     const db = await getClothingDb();
-    const player = await getPlayerById(db, parsed.data.player_id);
-    if (!player) return { ok: false, error: "Jugador no encontrado" };
-    if (!player.is_active) return { ok: false, error: "El jugador no está activo" };
+    const holder = await resolveHolder(db, parsed.data);
+    if (!holder) return { ok: false, error: "Persona no encontrada" };
+    if (!holder.isActive) return { ok: false, error: "La ficha está de baja" };
+    const { player } = holder;
 
     const returnLine = parsed.data.return_line;
     const deliverLine = parsed.data.deliver_line;
@@ -371,7 +411,8 @@ export async function changePlayerClothingSizeAction(input: unknown): Promise<Ac
     const createdBy = await currentUserId(db);
 
     await applyStockReturn(db, {
-      player_id: player.id,
+      ...holder.ids,
+      recipient_name: holder.name,
       product_id: returnLine.product_id,
       size: returnLine.size,
       quantity: returnLine.quantity,
@@ -383,21 +424,23 @@ export async function changePlayerClothingSizeAction(input: unknown): Promise<Ac
     });
 
     try {
-      await assertTeamJerseyAvailable(db, {
-        player,
-        lines: [
-          {
-            productId: deliverLine.product_id,
-            size: deliverLine.size,
-            jerseyNumber: deliverLine.jersey_number ?? null,
-          },
-        ],
-      });
+      if (player) {
+        await assertTeamJerseyAvailable(db, {
+          player,
+          lines: [
+            {
+              productId: deliverLine.product_id,
+              size: deliverLine.size,
+              jerseyNumber: deliverLine.jersey_number ?? null,
+            },
+          ],
+        });
+      }
 
       await applyStockOutLines(db, {
         kind: "delivery",
-        player_id: player.id,
-        recipient_name: player.full_name,
+        ...holder.ids,
+        recipient_name: holder.name,
         notes: notes ?? "Cambio de talla",
         created_by: createdBy,
         lines: [
@@ -420,10 +463,11 @@ export async function changePlayerClothingSizeAction(input: unknown): Promise<Ac
     }
 
     if (parsed.data.update_clothing_size_preference) {
-      await updatePlayerClothingSizePreference(db, player.id, deliverLine.size);
+      if (player) await updatePlayerClothingSizePreference(db, player.id, deliverLine.size);
+      else await updateCoach(holder.ids.coach_id!, { clothing_size: deliverLine.size });
     }
 
-    revalidateClothing(player.id);
+    revalidateHolder(holder.ids);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No autorizado" };

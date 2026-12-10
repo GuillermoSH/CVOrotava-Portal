@@ -45,21 +45,23 @@ export function PlayerNeighborNav({
   total,
   prev,
   next,
+  noun = "Jugador",
 }: {
+  noun?: string;
   position: number;
   total: number;
   prev: NeighborLink;
   next: NeighborLink;
 }) {
   return (
-    <nav className="flex items-center gap-2" aria-label="Navegar entre jugadores">
-      <NavButton link={prev} label="Jugador anterior">
+    <nav className="flex items-center gap-2" aria-label="Navegar entre fichas">
+      <NavButton link={prev} label={`${noun} anterior`}>
         <ChevronLeft className="size-4" aria-hidden />
       </NavButton>
       <span className="min-w-14 text-center text-xs font-medium tabular-nums text-muted-foreground">
         {position} de {total}
       </span>
-      <NavButton link={next} label="Jugador siguiente">
+      <NavButton link={next} label={`${noun} siguiente`}>
         <ChevronRight className="size-4" aria-hidden />
       </NavButton>
     </nav>

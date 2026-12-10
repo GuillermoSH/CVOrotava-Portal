@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { PlayerClothingSection } from "@/components/clothing/PlayerClothingSection";
+import { AlsoCoachLink } from "@/components/coaches/AlsoCoachLink";
 import { DashboardPage } from "@/components/layout/DashboardPage";
 import { PlayerForm } from "@/components/roster/PlayerForm";
 import { PlayerNeighborNav } from "@/components/roster/PlayerNeighborNav";
@@ -48,6 +49,7 @@ async function PlayerClothingLoader({
     <PlayerClothingSection
       possession={clothing.possession}
       history={clothing.history}
+      coachHolderIds={clothing.coachHolderIds}
       lots={lots}
       storageTree={storageTree}
       canWrite={canWrite}
@@ -152,6 +154,11 @@ async function PlayerDetailContent({
               : null
           }
         >
+          {canWrite ? (
+            <Suspense fallback={null}>
+              <AlsoCoachLink playerId={id} />
+            </Suspense>
+          ) : null}
           {canWrite ? (
             <Suspense fallback={null}>
               <PlayerNotesSection playerId={id} role={role} />

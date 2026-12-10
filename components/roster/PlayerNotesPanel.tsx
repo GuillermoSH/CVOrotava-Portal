@@ -15,6 +15,11 @@ import {
   type PlayerNoteResult,
 } from "@/lib/actions/roster/player-notes";
 import {
+  addCoachNoteAction,
+  deleteCoachNoteAction,
+  updateCoachNoteAction,
+} from "@/lib/actions/coach-notes";
+import {
   PLAYER_NOTE_KIND_LABELS,
   PLAYER_NOTE_KINDS,
   PLAYER_NOTE_MAX_LENGTH,
@@ -117,8 +122,11 @@ export function PlayerNotesPanel({
   notes,
   currentUserId,
   isAdmin,
+  owner = "player",
 }: {
+  /** Id de la persona: jugador o entrenador según `owner`. */
   playerId: string;
+  owner?: "player" | "coach";
   notes: PlayerNote[];
   currentUserId: string | null;
   isAdmin: boolean;
@@ -169,7 +177,9 @@ export function PlayerNotesPanel({
   function handleAdd() {
     if (!draft.trim() || pending) return;
     run(
-      () => addPlayerNoteAction({ playerId, kind: draftKind, body: draft }),
+      () => owner === "coach"
+          ? addCoachNoteAction({ coachId: playerId, kind: draftKind, body: draft })
+          : addPlayerNoteAction({ playerId, kind: draftKind, body: draft }),
       () => {
         setDraft("");
         setDraftKind("note");
@@ -182,7 +192,7 @@ export function PlayerNotesPanel({
     if (!editingId || !editDraft.trim() || pending) return;
     const noteId = editingId;
     run(
-      () => updatePlayerNoteAction({ noteId, kind: editKind, body: editDraft }),
+      () => (owner === "coach" ? updateCoachNoteAction : updatePlayerNoteAction)({ noteId, kind: editKind, body: editDraft }),
       () => setEditingId(null),
       "Registro actualizado",
     );
@@ -192,7 +202,7 @@ export function PlayerNotesPanel({
     if (!deleteTarget) return;
     const noteId = deleteTarget.id;
     run(
-      () => deletePlayerNoteAction({ noteId }),
+      () => (owner === "coach" ? deleteCoachNoteAction : deletePlayerNoteAction)({ noteId }),
       () => setDeleteTarget(null),
       "Registro borrado",
     );
@@ -249,7 +259,7 @@ export function PlayerNotesPanel({
 
       {notes.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Todavía no hay anotaciones ni incidencias de este jugador.
+          Todavía no hay anotaciones ni incidencias de este {owner === "coach" ? "entrenador" : "jugador"}.
         </p>
       ) : (
         <ul className={cn(foldCardClass, "divide-y divide-[var(--club-border)]")}>

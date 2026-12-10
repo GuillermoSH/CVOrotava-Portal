@@ -56,6 +56,13 @@ export const appRoutes = {
     detail: (id: string) => `/admin/jugadores/${id}`,
     whatsapp: "/admin/jugadores/whatsapp",
   },
+  coaches: {
+    list: "/admin/entrenadores",
+    new: "/admin/entrenadores/nuevo",
+    detail: (id: string) => `/admin/entrenadores/${id}`,
+  },
+  /** Cuentas y su vínculo con las fichas (solo admin). */
+  accounts: "/admin/usuarios",
   payments: {
     list: "/admin/pagos",
     fees: "/admin/pagos/tarifas",

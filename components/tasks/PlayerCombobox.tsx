@@ -19,7 +19,9 @@ export function PlayerCombobox({
   onChange,
   players,
   disabled,
+  placeholder = "Buscar jugador (opcional)",
 }: {
+  placeholder?: string;
   id: string;
   /** id del jugador elegido, o "" si no hay. */
   value: string;
@@ -94,7 +96,7 @@ export function PlayerCombobox({
           // `.form-input` va fuera de las capas de Tailwind y pisaría `pl-9`: el hueco del icono va en línea.
           className="form-input"
           style={{ paddingLeft: "2.5rem" }}
-          placeholder="Buscar jugador (opcional)"
+          placeholder={placeholder}
           autoComplete="off"
           data-1p-ignore="true"
           value={query}

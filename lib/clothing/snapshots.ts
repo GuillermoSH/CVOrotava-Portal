@@ -14,7 +14,7 @@ import {
   productMapFromList,
 } from "@/lib/clothing/repository/helpers";
 import {
-  listPlayerStockMovements,
+  listPersonStockMovements,
   listStockMovements,
 } from "@/lib/clothing/repository/inventory";
 import { listLocations } from "@/lib/clothing/repository/locations";
@@ -22,6 +22,7 @@ import { listOrderStatusEvents } from "@/lib/clothing/repository/orders";
 import { listActivePlayers } from "@/lib/clothing/repository/players";
 import { listProducts } from "@/lib/clothing/repository/products";
 import { isDeliverableLot, isLotInClub } from "@/lib/clothing/stockSources";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type {
   ClothingDeliveryHistoryItem,
   ClothingInventoryLotWithDetails,
@@ -106,49 +107,72 @@ export async function enrichPossession(
   return filterPossessionBySeason(items, season);
 }
 
-export async function enrichPlayerClothing(
-  playerId: string,
-  season: string | "all" = "all",
-): Promise<{
+type PersonClothing = {
   possession: ClothingPossessionItem[];
   history: ClothingDeliveryHistoryItem[];
-}> {
+  /** Ids de línea que son de una ficha de entrenador (el resto, de jugador). */
+  coachHolderIds: string[];
+};
+
+/**
+ * Ropa de una persona: lo entregado a cualquiera de sus fichas. El cálculo de posesión agrupa
+ * por `player_id`, así que ese campo lleva la ficha que la tiene (jugador o entrenador), y
+ * devolver o cambiar talla se hace sobre esa ficha.
+ */
+async function enrichClothing(
+  table: "players" | "coaches",
+  fichaId: string,
+  season: string | "all",
+): Promise<PersonClothing> {
   const db = await getClothingDb();
+  // `coaches` solo admite service role.
+  const reader = table === "coaches" ? createServiceRoleClient() : db;
+  const { data: ficha, error } = await reader
+    .from(table)
+    .select("person_id")
+    .eq("id", fichaId)
+    .maybeSingle();
+  if (error) throw new Error(`No se pudo cargar la ropa: ${error.message}`);
+
+  const personId = ficha?.person_id as string | null | undefined;
   const [movements, products, players] = await Promise.all([
-    listPlayerStockMovements(db, playerId, ["delivery", "return"]),
+    personId ? listPersonStockMovements(db, personId, ["delivery", "return"]) : Promise.resolve([]),
     listProducts(db),
     listActivePlayers(db),
   ]);
   const productMap = productMapFromList(products);
   const playerNameById = new Map(players.map((player) => [player.id, player.full_name]));
+  const owned = movements.map((movement) => ({
+    ...movement,
+    player_id: movement.coach_id ?? movement.player_id,
+  }));
 
-  const history = movements
-    .map((movement) => {
-      const product = productMap.get(movement.product_id);
-      if (!product) return null;
-      const playerName =
-        (movement.player_id ? playerNameById.get(movement.player_id) : null) ??
-        movement.recipient_name ??
-        "Sin nombre";
-      return {
-        ...movement,
-        product,
-        player_name: playerName,
-      };
-    })
-    .filter((item): item is ClothingDeliveryHistoryItem => item !== null);
+  const history = owned.flatMap((movement) => {
+    const product = productMap.get(movement.product_id);
+    if (!product) return [];
+    const playerName =
+      (movement.player_id ? playerNameById.get(movement.player_id) : null) ??
+      movement.recipient_name ??
+      "Sin nombre";
+    return [{ ...movement, product, player_name: playerName }];
+  });
 
-  const filteredHistory =
-    season === "all"
-      ? history
-      : history.filter((item) => item.product.season === season);
+  return {
+    history: season === "all" ? history : history.filter((item) => item.product.season === season),
+    possession: filterPossessionBySeason(
+      computePossessionFromMovements(owned, productMap, playerNameById),
+      season,
+    ),
+    coachHolderIds: [...new Set(owned.flatMap((movement) => movement.coach_id ?? []))],
+  };
+}
 
-  const possession = filterPossessionBySeason(
-    computePossessionFromMovements(movements, productMap, playerNameById),
-    season,
-  );
+export async function enrichPlayerClothing(playerId: string, season: string | "all" = "all") {
+  return enrichClothing("players", playerId, season);
+}
 
-  return { possession, history: filteredHistory };
+export async function enrichCoachClothing(coachId: string) {
+  return enrichClothing("coaches", coachId, "all");
 }
 
 export async function buildStorageTree(season?: string): Promise<ClothingStorageLocationNode[]> {

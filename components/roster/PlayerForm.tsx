@@ -17,7 +17,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode, useRef } from "react";
 import type { FieldError } from "react-hook-form";
 
 import { Badge } from "@/components/club/Badge";
@@ -30,7 +30,8 @@ import { SegmentedControl } from "@/components/club/SegmentedControl";
 import { ClothingBottomSheet } from "@/components/clothing/ClothingBottomSheet";
 import { ClothingStickyActionBar } from "@/components/clothing/ClothingStickyActionBar";
 import { TeamCreateSheet } from "@/components/roster/TeamCreateSheet";
-import { PlayerPhotoSection } from "@/components/roster/PlayerPhotoSection";
+import { PLAYER_PHOTO_SOURCE, PlayerPhotoSection } from "@/components/roster/PlayerPhotoSection";
+import { uploadPhoto } from "@/components/shared/PhotoSection";
 import { PlayerStatusActions } from "@/components/roster/PlayerStatusActions";
 import { PlayerFeeSection, type PlayerExemptionInfo, type PlayerFeeMode } from "@/components/roster/PlayerFeeSection";
 import { PlayerKitCard } from "@/components/roster/PlayerKitCard";
@@ -273,6 +274,8 @@ export function PlayerForm({
     () => docsDeliveredAtToInput(player?.docs_delivered_at),
   );
   const [photoTaken, setPhotoTaken] = useState(player?.photo_taken ?? false);
+  /** Foto elegida durante el alta: se sube en cuanto la ficha existe. */
+  const stagedPhoto = useRef<Blob | null>(null);
   const [photoConsent, setPhotoConsent] = useState(player?.photo_consent ?? false);
   const [inWhatsappGroup, setInWhatsappGroup] = useState(player?.in_whatsapp_group ?? false);
   const [paysExtendedMonthly, setPaysExtendedMonthly] = useState(
@@ -733,6 +736,12 @@ export function PlayerForm({
         return;
       }
       appToast.success(player ? "Ficha guardada" : "Jugador dado de alta");
+      if (!player && stagedPhoto.current && result.id) {
+        const photo = await uploadPhoto(PLAYER_PHOTO_SOURCE, result.id, stagedPhoto.current);
+        if (!photo.ok) {
+          appToast.error(`Jugador dado de alta, pero la foto no se subió: ${photo.error}`);
+        }
+      }
       if (player) {
         setSavedSnapshotKey(snapshotKey(currentSnapshot));
         setSharedBaseline(sharedValues);
@@ -782,7 +791,9 @@ export function PlayerForm({
             </p>
           </div>
         ) : (
-          <div className="flex-1" />
+          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-[-0.01em] text-foreground md:text-xl">
+            Nuevo jugador
+          </h1>
         )}
 
         {navigation ? <div className="shrink-0">{navigation}</div> : null}
@@ -841,11 +852,14 @@ export function PlayerForm({
 
         <div className="grid gap-8 lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-10">
           <aside className="grid gap-8 md:grid-cols-[16rem_minmax(0,1fr)] md:items-start lg:sticky lg:top-20 lg:flex lg:flex-col">
-          {canWrite && player ? (
+          {canWrite ? (
             <PlayerPhotoSection
-              playerId={player.id}
-              hasPhoto={Boolean(player.photo_path)}
-              playerName={`${firstName} ${lastName}`.trim() || player.full_name}
+              playerId={player?.id}
+              hasPhoto={Boolean(player?.photo_path)}
+              playerName={`${firstName} ${lastName}`.trim() || player?.full_name}
+              onStage={(blob) => {
+                stagedPhoto.current = blob;
+              }}
               onPhotoConfirmed={(marked) => {
                 // La foto ya está en Storage + photo_path (y photo_taken si procedía).
                 // Solo sincronizamos el checklist local sin marcar la ficha como sucia.

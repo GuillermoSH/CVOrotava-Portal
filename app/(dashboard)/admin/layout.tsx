@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 
+import { AdminMarker } from "@/components/layout/AdminMarker";
 import { AppShell } from "@/components/layout/AppShell";
 import { requirePortalRole } from "@/lib/auth/portal-access";
 import { appRoutes } from "@/lib/constants";
@@ -17,7 +18,8 @@ async function EnsureAdminAccess() {
   if (role === "parent") {
     redirect(appRoutes.parents);
   }
-  return null;
+  // La pestaña «Usuarios» es solo de admin; la página lo vuelve a comprobar.
+  return <AdminMarker isAdmin={role === "admin"} />;
 }
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

@@ -51,7 +51,16 @@ export function PlayerClothingSection({
   lots,
   storageTree,
   canWrite,
+  holder = "player",
+  coachHolderIds = [],
+  action,
 }: {
+  /** En qué ficha se está viendo. */
+  holder?: "player" | "coach";
+  /** Líneas de la ficha de entrenador (`player_id` lleva la ficha que tiene cada una). */
+  coachHolderIds?: string[];
+  /** Botón junto al título (p. ej. «Entregar ropa»). */
+  action?: React.ReactNode;
   possession: ClothingPossessionItem[];
   history: ClothingDeliveryHistoryItem[];
   lots: ClothingInventoryLotWithDetails[];
@@ -61,6 +70,14 @@ export function PlayerClothingSection({
   const [season, setSeason] = useState(getCurrentSeason);
   const [returnItem, setReturnItem] = useState<ClothingPossessionItem | null>(null);
   const [sizeItem, setSizeItem] = useState<ClothingPossessionItem | null>(null);
+
+  const holderOf = (item: { player_id: string | null }): "player" | "coach" =>
+    item.player_id && coachHolderIds.includes(item.player_id) ? "coach" : "player";
+  /** Solo se indica lo registrado en la otra ficha de la persona. */
+  const otherRole = (item: { player_id: string | null }) => {
+    const kind = holderOf(item);
+    return kind === holder ? "" : kind === "coach" ? " · como entrenador" : " · como jugador";
+  };
 
   const seasonOptions = useMemo(() => {
     const seasons = [
@@ -106,6 +123,7 @@ export function PlayerClothingSection({
             </p>
           </div>
         </div>
+        {action}
         <FormSelect
           label="Temporada"
           name="player-clothing-season"
@@ -148,6 +166,7 @@ export function PlayerClothingSection({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {item.quantity} uds · {formatSeasonShort(item.product.season)} · entregada{" "}
                     {formatDate(item.delivered_at)}
+                    {otherRole(item)}
                   </p>
                 </div>
                 {canWrite ? (
@@ -264,12 +283,14 @@ export function PlayerClothingSection({
       {canWrite ? (
         <>
           <ReturnClothingSheet
+            holder={returnItem ? holderOf(returnItem) : holder}
             open={returnItem != null}
             onClose={() => setReturnItem(null)}
             item={returnItem}
             storageTree={storageTree}
           />
           <ChangeClothingSizeSheet
+            holder={sizeItem ? holderOf(sizeItem) : holder}
             open={sizeItem != null}
             onClose={() => setSizeItem(null)}
             item={sizeItem}

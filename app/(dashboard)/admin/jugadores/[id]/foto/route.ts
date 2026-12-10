@@ -3,7 +3,6 @@ import sharp from "sharp";
 
 import { requireRosterWriteAccess } from "@/lib/roster/auth";
 import {
-  avatarObjectPath,
   PLAYER_PHOTO_THUMB_SIDE,
   PLAYER_PHOTOS_BUCKET,
   playerPhotoDownloadFilename,
@@ -29,17 +28,16 @@ export async function GET(
     return new NextResponse("Foto no encontrada", { status: 404 });
   }
 
-  // Vista previa: el avatar vive siempre en `<id>/avatar.webp`, así que no hace falta leer
-  // la ficha (la descarga sí la necesita para el nombre del archivo).
-  const player = inline ? null : await getPlayerById(await getRosterDb(), id);
-  if (!inline && !player?.photo_path) {
+  // La ruta sale de la ficha: la foto es de la persona y puede estar bajo otra ficha suya.
+  const player = await getPlayerById(await getRosterDb(), id);
+  if (!player?.photo_path) {
     return new NextResponse("Foto no encontrada", { status: 404 });
   }
 
   const admin = createServiceRoleClient();
   const { data, error } = await admin.storage
     .from(PLAYER_PHOTOS_BUCKET)
-    .download(inline ? avatarObjectPath(id) : (player?.photo_path as string));
+    .download(player.photo_path);
 
   if (error || !data) {
     return new NextResponse("Foto no encontrada", { status: 404 });
@@ -82,8 +80,6 @@ export async function GET(
       },
     });
   }
-
-  if (!player) return new NextResponse("Foto no encontrada", { status: 404 });
 
   let png: Buffer;
   try {

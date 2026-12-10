@@ -58,7 +58,7 @@ export function PlayerNotesNotice({
 
   return (
     <aside
-      aria-label="Anotaciones e incidencias del jugador"
+      aria-label="Anotaciones e incidencias"
       className={cn(
         "rounded-xl border px-3.5 py-3",
         hasIncidents

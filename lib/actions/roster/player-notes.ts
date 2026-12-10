@@ -1,9 +1,8 @@
 "use server";
 
-import { requirePortalRole } from "@/lib/auth/portal-access";
 import { invalidatePlayerNotes } from "@/lib/cache/invalidate";
-import { PLAYER_NOTE_MAX_LENGTH, isPlayerNoteKind } from "@/lib/roster/constants";
-import { getRosterDb } from "@/lib/roster/repository/client";
+import { isPlayerNoteKind } from "@/lib/roster/constants";
+import { cleanNoteBody as cleanBody, requireNotesAccess } from "@/lib/roster/notes-access";
 import {
   deletePlayerNote,
   getPlayerNote,
@@ -15,34 +14,6 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 export type PlayerNoteResult = { ok: true } | { ok: false; error: string };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Solo admin y manager: las anotaciones no las ven entrenadores ni familias. */
-async function requireNotesAccess(): Promise<{
-  role: "admin" | "manager";
-  userId: string | null;
-  name: string | null;
-}> {
-  const role = await requirePortalRole();
-  if (role !== "admin" && role !== "manager") {
-    throw new Error("No tienes permiso para las anotaciones");
-  }
-  const { data } = await (await getRosterDb()).auth.getUser();
-  const user = data.user;
-  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
-  const fromMeta = [meta.full_name, meta.name].find(
-    (v): v is string => typeof v === "string" && v.trim() !== "",
-  );
-  return { role, userId: user?.id ?? null, name: fromMeta?.trim() ?? user?.email ?? null };
-}
-
-function cleanBody(raw: unknown): { body: string } | { error: string } {
-  const body = typeof raw === "string" ? raw.trim() : "";
-  if (!body) return { error: "Escribe la anotación" };
-  if (body.length > PLAYER_NOTE_MAX_LENGTH) {
-    return { error: `Máximo ${PLAYER_NOTE_MAX_LENGTH} caracteres` };
-  }
-  return { body };
-}
 
 function failure(e: unknown, fallback: string): PlayerNoteResult {
   return { ok: false, error: e instanceof Error ? e.message : fallback };

@@ -7,6 +7,7 @@ import { ClothingBoard } from "@/components/clothing/ClothingBoardNav";
 import { useDashboardNavigation } from "@/components/layout/DashboardNavigation";
 import { useDashboardChromeOverride } from "@/components/layout/DashboardPage";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { RosterTabs } from "@/components/layout/RosterTabs";
 import {
   AdminPendingActions,
   FeesPendingActions,
@@ -78,6 +79,7 @@ export function DashboardMain({ children }: { children: React.ReactNode }) {
           {title && !routeChrome?.hideHeader ? (
             <PageHeader title={title} subtitle={subtitle} back={back} actions={actions} topActions={topActions} />
           ) : null}
+          <RosterTabs pathname={chromePath} />
           {showPending ? (
             isClothingPath(chromePath) ? (
               // El skeleton sustituye también al layout de ropa: se repinta su marco para que el circuito no parpadee.
