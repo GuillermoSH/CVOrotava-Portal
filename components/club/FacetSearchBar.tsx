@@ -41,6 +41,8 @@ type FacetSearchBarProps = {
   onRemoveGroup: (key: string) => void;
   onClear: () => void;
   placeholder?: string;
+  /** Nombre accesible del campo de búsqueda. */
+  searchLabel?: string;
   className?: string;
 };
 
@@ -248,6 +250,7 @@ export function FacetSearchBar({
   onRemoveGroup,
   onClear,
   placeholder = "Buscar…",
+  searchLabel = "Buscar jugadores",
   className,
 }: FacetSearchBarProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -279,7 +282,7 @@ export function FacetSearchBar({
           onChange={(e) => onQueryChange(e.target.value)}
           onFocus={() => setOpenKey(null)}
           placeholder={placeholder}
-          aria-label="Buscar jugadores"
+          aria-label={searchLabel}
           autoComplete="off"
           className="min-h-10 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
         />

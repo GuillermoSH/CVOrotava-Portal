@@ -390,6 +390,7 @@ export type ClothingStockMovement = {
   created_by: string | null;
   jersey_number: number | null;
   player_id: string | null;
+  coach_id: string | null;
   related_movement_id: string | null;
   created_at: string;
 };

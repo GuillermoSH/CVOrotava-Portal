@@ -419,7 +419,17 @@ export async function deletePlayersAction(input: unknown): Promise<ActionResult>
     if (photoPaths.length > 0) {
       try {
         const admin = createServiceRoleClient();
-        await admin.storage.from(PLAYER_PHOTOS_BUCKET).remove(photoPaths);
+        // La foto es de la persona, que se conserva: solo se borran las que nadie usa.
+        const { data: kept, error: keptError } = await admin
+          .from("personas")
+          .select("photo_path")
+          .in("photo_path", photoPaths);
+        if (keptError) throw new Error(keptError.message);
+        const inUse = new Set((kept ?? []).map((row) => row.photo_path as string));
+        const unused = photoPaths.filter((path) => !inUse.has(path));
+        if (unused.length > 0) {
+          await admin.storage.from(PLAYER_PHOTOS_BUCKET).remove(unused);
+        }
       } catch {
         // History rows already deleted; orphan Storage objects are acceptable.
       }

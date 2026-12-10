@@ -27,12 +27,14 @@ import { appToast } from "@/lib/toast";
 export function ChangeClothingSizeSheet({
   open,
   onClose,
+  holder = "player",
   item,
   lots,
   storageTree,
 }: {
   open: boolean;
   onClose: () => void;
+  holder?: "player" | "coach";
   item: ClothingPossessionItem | null;
   lots: ClothingInventoryLotWithDetails[];
   storageTree: ClothingStorageLocationNode[];
@@ -99,7 +101,7 @@ export function ChangeClothingSizeSheet({
 
     startTransition(async () => {
       const result = await changePlayerClothingSizeAction({
-        player_id: item.player_id,
+        ...(holder === "coach" ? { coach_id: item.player_id } : { player_id: item.player_id }),
         return_line: {
           product_id: item.product_id,
           size: item.size,

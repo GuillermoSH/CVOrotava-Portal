@@ -29,7 +29,8 @@ export async function createPlayerPhotoUploadUrl(
     const player = await getPlayerById(db, playerId);
     if (!player) return { ok: false, error: "Jugador no encontrado" };
 
-    const path = avatarObjectPath(player.id);
+    // La foto es de la persona: se sustituye la que ya tenga, esté bajo la ficha que esté.
+    const path = player.photo_path?.trim() || avatarObjectPath(player.id);
     const admin = createServiceRoleClient();
     const { data, error } = await admin.storage
       .from(PLAYER_PHOTOS_BUCKET)
@@ -67,7 +68,7 @@ export async function confirmPlayerPhoto(
     const player = await getPlayerById(db, playerId);
     if (!player) return { ok: false, error: "Jugador no encontrado" };
 
-    const path = avatarObjectPath(player.id);
+    const path = player.photo_path?.trim() || avatarObjectPath(player.id);
     const admin = createServiceRoleClient();
     const { data: object, error: downloadError } = await admin.storage
       .from(PLAYER_PHOTOS_BUCKET)

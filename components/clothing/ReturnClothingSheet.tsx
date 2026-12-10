@@ -20,11 +20,13 @@ import { appToast } from "@/lib/toast";
 export function ReturnClothingSheet({
   open,
   onClose,
+  holder = "player",
   item,
   storageTree,
 }: {
   open: boolean;
   onClose: () => void;
+  holder?: "player" | "coach";
   item: ClothingPossessionItem | null;
   storageTree: ClothingStorageLocationNode[];
 }) {
@@ -74,7 +76,7 @@ export function ReturnClothingSheet({
 
     startTransition(async () => {
       const result = await returnInventoryAction({
-        player_id: item.player_id,
+        ...(holder === "coach" ? { coach_id: item.player_id } : { player_id: item.player_id }),
         product_id: item.product_id,
         size: item.size,
         quantity: qty,

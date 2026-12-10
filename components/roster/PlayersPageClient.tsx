@@ -39,6 +39,7 @@ import { listWhatsAppPlayersAction } from "@/lib/actions/roster/whatsapp-players
 import { markInWhatsappGroup } from "@/lib/roster/whatsapp";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { isoToEsDate } from "@/lib/roster/dates";
+import { phoneHref } from "@/lib/roster/phone-href";
 import { appRoutes } from "@/lib/constants";
 import {
   appliesExtendedMonthlyFee,
@@ -141,10 +142,6 @@ const PAGE_SIZE_OPTIONS = [
   { value: 100, label: "100" },
   { value: 0, label: "Todos" },
 ] as const satisfies ReadonlyArray<{ value: PlayerListPageSize; label: string }>;
-
-function phoneHref(phone: string) {
-  return `tel:${phone.replace(/[^\d+]/g, "")}`;
-}
 
 function FichaIncompletaMark({ className }: { className?: string }) {
   return (

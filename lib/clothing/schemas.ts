@@ -119,11 +119,28 @@ const stockOutLineSchema = z.object({
   jersey_number: z.number().int().min(0).max(99).nullable().optional(),
 });
 
-export const deliverInventorySchema = z.object({
-  player_id: z.string().uuid(),
-  notes: z.string().max(500).optional(),
-  lines: z.array(stockOutLineSchema).min(1),
-});
+/** A quién afecta un movimiento: un jugador o un entrenador, uno de los dos. */
+const holderShape = {
+  player_id: z.string().uuid().optional(),
+  coach_id: z.string().uuid().optional(),
+};
+
+function requireOneHolder(
+  value: { player_id?: string; coach_id?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (Boolean(value.player_id) === Boolean(value.coach_id)) {
+    ctx.addIssue({ code: "custom", message: "Indica a quién", path: ["player_id"] });
+  }
+}
+
+export const deliverInventorySchema = z
+  .object({
+    ...holderShape,
+    notes: z.string().max(500).optional(),
+    lines: z.array(stockOutLineSchema).min(1),
+  })
+  .superRefine(requireOneHolder);
 
 export const writeOffInventorySchema = z.object({
   storage_location_id: z.string().uuid().nullable(),
@@ -132,7 +149,7 @@ export const writeOffInventorySchema = z.object({
 });
 
 const returnInventoryBaseSchema = z.object({
-  player_id: z.string().uuid(),
+  ...holderShape,
   product_id: z.string().uuid(),
   size: z.enum(CLOTHING_SIZES),
   quantity: z.coerce.number().int().min(1).max(9999),
@@ -143,6 +160,7 @@ const returnInventoryBaseSchema = z.object({
 });
 
 export const returnInventorySchema = returnInventoryBaseSchema.superRefine((value, ctx) => {
+  requireOneHolder(value, ctx);
   if (value.jersey_number != null && value.quantity !== 1) {
     ctx.addIssue({
       code: "custom",
@@ -152,13 +170,15 @@ export const returnInventorySchema = returnInventoryBaseSchema.superRefine((valu
   }
 });
 
-export const changePlayerClothingSizeSchema = z.object({
-  player_id: z.string().uuid(),
-  return_line: returnInventoryBaseSchema.omit({ player_id: true }),
-  deliver_line: stockOutLineSchema,
-  notes: z.string().max(500).optional(),
-  update_clothing_size_preference: z.boolean().optional().default(false),
-});
+export const changePlayerClothingSizeSchema = z
+  .object({
+    ...holderShape,
+    return_line: returnInventoryBaseSchema.omit({ player_id: true, coach_id: true }),
+    deliver_line: stockOutLineSchema,
+    notes: z.string().max(500).optional(),
+    update_clothing_size_preference: z.boolean().optional().default(false),
+  })
+  .superRefine(requireOneHolder);
 
 export const assignJerseyNumbersSchema = z.object({
   lot_id: z.string().uuid(),

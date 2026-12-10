@@ -43,6 +43,8 @@
 - `/login` (sin registro público en la app; cuentas las gestiona el club)  
 - `/api/auth/callback` — OAuth Google (PKCE; misma ruta que Team Manager)  
 - `/parents`, `/admin`  
+- `/admin/jugadores` y `/admin/entrenadores` — menú «Plantilla»; la tabla `coaches` solo admite service role (admin/manager). El rol `coach` aún no se asigna: hoy entraría en `/admin`.  
+- **Personas:** `personas` es el perfil; `players` (una ficha por temporada), `coaches` y `users` apuntan con `person_id`. Los datos comunes se copian entre persona y fichas con disparadores. `payments` y `clothing_stock_movements` guardan `person_id` **además de** `player_id`/`coach_id` (no quitarlos: dan temporada y equipo).
 
 ## Convenciones
 

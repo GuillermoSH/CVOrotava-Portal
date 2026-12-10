@@ -50,15 +50,16 @@ export async function listStockMovements(
   return (data ?? []).map(mapStockMovement);
 }
 
-export async function listPlayerStockMovements(
+/** Movimientos de todas las fichas de una persona (cualquier temporada, jugador o entrenador). */
+export async function listPersonStockMovements(
   db: ClothingDb,
-  playerId: string,
+  personId: string,
   kinds: ClothingStockMovementKind[] = ["delivery", "return"],
 ): Promise<ClothingStockMovement[]> {
   const { data, error } = await db
     .from("clothing_stock_movements")
     .select("*")
-    .eq("player_id", playerId)
+    .eq("person_id", personId)
     .in("kind", kinds)
     .order("created_at", { ascending: false });
 
@@ -196,6 +197,7 @@ export async function applyStockOut(
     notes?: string | null;
     created_by?: string | null;
     player_id?: string | null;
+    coach_id?: string | null;
   },
 ): Promise<string> {
   const { data, error } = await db.rpc("apply_clothing_stock_out", {
@@ -206,6 +208,8 @@ export async function applyStockOut(
     p_notes: input.notes ?? null,
     p_created_by: input.created_by ?? null,
     p_player_id: input.player_id ?? null,
+    // Solo se envía para entrenadores: las entregas a jugadores no dependen de su migración.
+    ...(input.coach_id ? { p_coach_id: input.coach_id } : {}),
   });
 
   if (error) {
@@ -223,7 +227,10 @@ export async function applyStockOut(
 export async function applyStockReturn(
   db: ClothingDb,
   input: {
-    player_id: string;
+    player_id: string | null;
+    coach_id?: string | null;
+    /** Obligatorio con `coach_id`: la función no puede leer la tabla de entrenadores. */
+    recipient_name?: string | null;
     product_id: string;
     size: ClothingSize;
     quantity: number;
@@ -244,6 +251,9 @@ export async function applyStockReturn(
     p_storage_location_id: input.storage_location_id ?? null,
     p_notes: input.notes ?? null,
     p_created_by: input.created_by ?? null,
+    ...(input.coach_id
+      ? { p_coach_id: input.coach_id, p_recipient_name: input.recipient_name ?? null }
+      : {}),
   });
 
   if (error) {
@@ -318,6 +328,7 @@ export async function applyStockOutLines(
     notes?: string | null;
     created_by?: string | null;
     player_id?: string | null;
+    coach_id?: string | null;
     lines: {
       productId: string;
       size: ClothingSize;
@@ -378,6 +389,7 @@ export async function applyStockOutLines(
         notes: input.notes,
         created_by: input.created_by,
         player_id: input.player_id,
+        coach_id: input.coach_id,
       });
       remaining -= take;
     }

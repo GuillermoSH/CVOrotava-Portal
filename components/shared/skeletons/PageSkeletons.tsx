@@ -692,8 +692,16 @@ export function AdminPendingActions() {
   );
 }
 
-/** Buscador de jugadores (idéntico al real, sin datos que esperar), filtros en hueso y lista. */
-function PlayersBody() {
+/** Buscador del listado (idéntico al real, sin datos que esperar), filtros en hueso y lista. */
+function RosterListBody({
+  placeholder = "Buscar nombre, DNI, teléfono…",
+  filters = [72, 96, 88, 80],
+  showBajas = true,
+}: {
+  placeholder?: string;
+  filters?: number[];
+  showBajas?: boolean;
+}) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 md:flex-row md:items-start">
@@ -704,22 +712,24 @@ function PlayersBody() {
           >
             <Search className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-h-10 flex-1 content-center text-sm text-muted-foreground">
-              Buscar nombre, DNI, teléfono…
+              {placeholder}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {[72, 96, 88, 80].map((w) => (
+            {filters.map((w) => (
               <Bone key={w} className="h-9 rounded-full" style={{ width: w }} />
             ))}
           </div>
         </div>
-        <div className="flex min-h-11 items-center gap-2.5 md:mt-1 md:min-h-8 md:shrink-0 md:px-1" aria-hidden>
-          <span className="size-4 shrink-0 rounded border border-[var(--club-border)]" />
-          <span className="text-sm font-medium text-foreground">
-            Mostrar bajas
-            <Bone className="ml-1.5 inline-block h-3.5 w-6 align-middle" />
-          </span>
-        </div>
+        {showBajas ? (
+          <div className="flex min-h-11 items-center gap-2.5 md:mt-1 md:min-h-8 md:shrink-0 md:px-1" aria-hidden>
+            <span className="size-4 shrink-0 rounded border border-[var(--club-border)]" />
+            <span className="text-sm font-medium text-foreground">
+              Mostrar bajas
+              <Bone className="ml-1.5 inline-block h-3.5 w-6 align-middle" />
+            </span>
+          </div>
+        ) : null}
       </div>
       <ul className="flex flex-col gap-3">
         {Array.from({ length: 5 }, (_, index) => (
@@ -1343,6 +1353,16 @@ function SimpleCardBody({ title, description }: { title: string; description: st
   );
 }
 
+function CoachFormBody() {
+  return (
+    <div className="grid max-w-3xl gap-3 sm:grid-cols-2">
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <Bone key={i} className="h-16 w-full rounded-lg" />
+      ))}
+    </div>
+  );
+}
+
 export function DashboardBodySkeleton({
   kind = "players",
   action,
@@ -1363,8 +1383,11 @@ export function DashboardBodySkeleton({
     "control-unassigned": <ControlListBody active="unassigned" />,
     "control-overpaid": <ControlListBody active="overpaid" />,
     hub: <HubBody />,
-    players: <PlayersBody />,
-    "player-form": <PlayerFormBody />,
+    players: <RosterListBody />,
+    "player-form": <PlayerFormBody withBar />,
+    coaches: <RosterListBody filters={[72, 64]} />,
+    accounts: <RosterListBody placeholder="Buscar nombre o correo…" filters={[80]} showBajas={false} />,
+    "coach-form": <CoachFormBody />,
     "player-detail": <PlayerFormBody withBar />,
     deliveries: <DeliveriesBody />,
     products: <ProductsBody />,

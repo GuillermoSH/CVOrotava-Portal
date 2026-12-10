@@ -27,7 +27,10 @@ export function PlayerKitCard({
   onApplyGeneralToAll,
   readOnly,
   className,
+  showJersey = true,
 }: Readonly<{
+  /** Los entrenadores no llevan dorsal. */
+  showJersey?: boolean;
   jerseyNumber: string;
   onJerseyNumberChange: (value: string) => void;
   /** El dorsal ya lo lleva otro jugador del equipo: marca el campo y dice quién. */
@@ -46,7 +49,8 @@ export function PlayerKitCard({
     <section className={className}>
       <SectionHeading icon={Shirt} title="Equipación" />
 
-      <div className="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-start">
+      <div className={showJersey ? "grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-start" : "grid gap-3"}>
+        {showJersey ? (
         <FormInput
           label="Dorsal"
           name="jersey_number"
@@ -59,6 +63,7 @@ export function PlayerKitCard({
           placeholder="—"
           className="min-h-11 text-lg font-semibold tabular-nums md:min-h-10"
         />
+        ) : null}
         <SizePicker
           label="Talla general"
           value={generalSize}

@@ -14,6 +14,9 @@ export type DashboardSkeletonKind =
   | "tasks"
   | "player-form"
   | "player-detail"
+  | "coaches"
+  | "accounts"
+  | "coach-form"
   | "deliveries"
   | "products"
   | "clothing-products"
@@ -71,13 +74,15 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
         "Ficha de la temporada. El equipo es el principal; las convocatorias a otras categorías no se anotan aquí.",
       back: { href: appRoutes.players.list, label: "Jugadores" },
       sticky: true,
+      // La barra de la ficha hace de cabecera; con las dos, la barra tapaba el subtítulo.
+      hideHeader: true,
       skeleton: "player-form",
     };
   }
 
   if (pathname === appRoutes.players.list) {
     return {
-      title: "Jugadores",
+      title: "Plantilla",
       subtitle: `Plantilla ${formatSeasonShort(getCurrentSeason())}. Equipo principal, trámites y contacto familiar.`,
       sticky: "bulk",
       skeleton: "players",
@@ -92,6 +97,44 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
       sticky: true,
       hideHeader: true,
       skeleton: "player-detail",
+    };
+  }
+
+  if (pathname === appRoutes.coaches.list) {
+    return {
+      title: "Plantilla",
+      subtitle: "Entrenadores del club: contacto, documentación y nivel.",
+      sticky: true,
+      skeleton: "coaches",
+    };
+  }
+
+  if (pathname === appRoutes.coaches.new) {
+    return {
+      title: "Nuevo entrenador",
+      subtitle: "Una ficha por persona, válida para todas las temporadas.",
+      back: { href: appRoutes.coaches.list, label: "Entrenadores" },
+      sticky: true,
+      hideHeader: true,
+      skeleton: "coach-form",
+    };
+  }
+
+  if (pathname.startsWith(`${appRoutes.coaches.list}/`)) {
+    return {
+      title: "Ficha del entrenador",
+      back: { href: appRoutes.coaches.list, label: "Entrenadores" },
+      sticky: true,
+      hideHeader: true,
+      skeleton: "coach-form",
+    };
+  }
+
+  if (pathname === appRoutes.accounts) {
+    return {
+      title: "Plantilla",
+      subtitle: "Cuentas con acceso y a qué ficha corresponde cada una.",
+      skeleton: "accounts",
     };
   }
 

@@ -9,26 +9,22 @@ import { isPlayerProfileIncomplete } from "@/lib/roster/profile-completeness";
 import type { PlayerListItem } from "@/lib/types/db";
 import { cn } from "@/lib/utils";
 
-function initials(player: PlayerListItem): string {
-  const first = player.first_name.trim().charAt(0);
-  const last = player.last_name.trim().charAt(0);
-  return `${first}${last}`.toUpperCase() || "?";
-}
-
 /**
  * Foto pequeña del listado (miniatura de 96 px servida por la ruta de foto, carga diferida).
- * Sin foto, o sin permiso para verla (la ruta exige escritura), se muestran las iniciales.
+ * Sin `src` se muestran las iniciales.
  */
-export function PlayerPhotoThumb({
-  player,
-  canLoad,
+export function PhotoThumb({
+  src,
+  firstName,
+  lastName,
 }: {
-  player: PlayerListItem;
-  canLoad: boolean;
+  src: string | null;
+  firstName: string;
+  lastName: string;
 }) {
   const box =
     "inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full";
-  if (!canLoad || !player.photo_path) {
+  if (!src) {
     return (
       <span
         className={cn(
@@ -37,7 +33,7 @@ export function PlayerPhotoThumb({
         )}
         aria-hidden
       >
-        {initials(player)}
+        {`${firstName.trim().charAt(0)}${lastName.trim().charAt(0)}`.toUpperCase() || "?"}
       </span>
     );
   }
@@ -45,7 +41,7 @@ export function PlayerPhotoThumb({
     <span className={cn(box, "bg-[var(--club-surface-2)]")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- auth route */}
       <img
-        src={playerPhotoRoute(player.id, { thumb: true })}
+        src={src}
         alt=""
         width={32}
         height={32}
@@ -57,6 +53,23 @@ export function PlayerPhotoThumb({
   );
 }
 
+/** Miniatura del jugador; sin permiso para verla (la ruta exige escritura), iniciales. */
+export function PlayerPhotoThumb({
+  player,
+  canLoad,
+}: {
+  player: PlayerListItem;
+  canLoad: boolean;
+}) {
+  return (
+    <PhotoThumb
+      src={canLoad && player.photo_path ? playerPhotoRoute(player.id, { thumb: true }) : null}
+      firstName={player.first_name}
+      lastName={player.last_name}
+    />
+  );
+}
+
 /** Qué le falta al alta (trámites) y a la ficha web; vacío si está todo. */
 export function playerPendingItems(player: PlayerListItem): string[] {
   const items = [...getPlayerOnboardingStatus(player).missingLabels];
@@ -65,10 +78,9 @@ export function playerPendingItems(player: PlayerListItem): string[] {
 }
 
 /** Aviso junto al nombre cuando el alta no está completa (sustituye a la columna «Alta»). */
-export function AltaPendienteMark({ player }: { player: PlayerListItem }) {
-  const pending = playerPendingItems(player);
-  if (pending.length === 0) return null;
-  const label = `Alta pendiente · falta: ${pending.join(", ")}`;
+export function PendingMark({ items }: { items: string[] }) {
+  if (items.length === 0) return null;
+  const label = `Alta pendiente · falta: ${items.join(", ")}`;
   return (
     <Tooltip label={label}>
       <span
@@ -80,6 +92,10 @@ export function AltaPendienteMark({ player }: { player: PlayerListItem }) {
       </span>
     </Tooltip>
   );
+}
+
+export function AltaPendienteMark({ player }: { player: PlayerListItem }) {
+  return <PendingMark items={playerPendingItems(player)} />;
 }
 
 /** Cuotas especiales de la temporada: exento de pagos, tarifa sénior o ampliada (30 €). */

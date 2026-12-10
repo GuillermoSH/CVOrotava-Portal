@@ -22,8 +22,10 @@ export function SidebarNav({
   const showAdminNav = homeHref === appRoutes.admin;
   const clothingActive =
     pathname === appRoutes.clothing.hub || pathname.startsWith(`${appRoutes.clothing.hub}/`);
-  const playersActive =
-    pathname === appRoutes.players.list || pathname.startsWith(`${appRoutes.players.list}/`);
+  /** «Plantilla» reúne jugadores y entrenadores. */
+  const rosterActive = [appRoutes.players.list, appRoutes.coaches.list, appRoutes.accounts].some(
+    (list) => pathname === list || pathname.startsWith(`${list}/`),
+  );
   const paymentsActive =
     pathname === appRoutes.payments.list || pathname.startsWith(`${appRoutes.payments.list}/`);
   const tasksActive = pathname === appRoutes.tasks || pathname.startsWith(`${appRoutes.tasks}/`);
@@ -33,7 +35,7 @@ export function SidebarNav({
       href: homeHref,
       label: "Inicio",
       icon: Home,
-      active: homeActive && !clothingActive && !playersActive && !paymentsActive && !tasksActive,
+      active: homeActive && !clothingActive && !rosterActive && !paymentsActive && !tasksActive,
     },
     ...(showAdminNav
       ? [
@@ -45,9 +47,9 @@ export function SidebarNav({
           },
           {
             href: appRoutes.players.list,
-            label: "Jugadores",
+            label: "Plantilla",
             icon: Users,
-            active: playersActive,
+            active: rosterActive,
           },
           {
             href: appRoutes.payments.list,

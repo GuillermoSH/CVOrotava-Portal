@@ -239,6 +239,7 @@ type MovementRow = {
   created_by: string | null;
   jersey_number: number | null;
   player_id: string | null;
+  coach_id?: string | null;
   related_movement_id?: string | null;
   created_at: string;
 };
@@ -256,6 +257,7 @@ export function mapStockMovement(row: MovementRow): ClothingStockMovement {
     created_by: row.created_by,
     jersey_number: row.jersey_number ?? null,
     player_id: row.player_id ?? null,
+    coach_id: row.coach_id ?? null,
     related_movement_id: row.related_movement_id ?? null,
     created_at: row.created_at,
   };
