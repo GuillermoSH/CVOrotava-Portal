@@ -2,6 +2,7 @@ import {
   audienceForCategory,
   computeObligations,
   unassignedPaidPayments,
+  type FeeChargeLike,
   type FeeObligation,
   type FeePaymentLike,
   type FeeWaiverLike,
@@ -45,6 +46,8 @@ export type PlayerFeeRow = {
    * fuera de la matriz y del registro de cobros. Se conservan sus cobros anotados.
    */
   exempt?: boolean;
+  /** Baja: no genera deuda. */
+  inactive?: boolean;
   /** Cobros pagados de la temporada, para pintar método e historial por celda. */
   payments: PlayerPaymentFact[];
   /** Cobros anotados que no cierran ninguna línea (sin fee_code o cuota antigua sin mes). */
@@ -59,6 +62,7 @@ export function buildPlayerFeeRows({
   today,
   exemptPlayerIds,
   waiversByPlayer,
+  chargesByPlayer,
 }: {
   players: readonly PaymentPlayer[];
   lines: readonly SeasonFeeLine[];
@@ -69,6 +73,8 @@ export function buildPlayerFeeRows({
   exemptPlayerIds?: ReadonlySet<string>;
   /** Anulaciones de lo pendiente por jugador (`payment_waivers`). */
   waiversByPlayer?: ReadonlyMap<string, readonly FeeWaiverLike[]>;
+  /** Cobros a grupos por jugador (`payment_charges`). */
+  chargesByPlayer?: ReadonlyMap<string, readonly FeeChargeLike[]>;
 }): PlayerFeeRow[] {
   return players.map((player) => {
     const exempt = exemptPlayerIds?.has(player.id) ?? false;
@@ -83,6 +89,7 @@ export function buildPlayerFeeRows({
       team_name: player.team?.name ?? null,
       audience,
       exempt,
+      inactive: player.is_active === false,
       payments: [...payments],
       obligations:
         player.is_active === false || exempt
@@ -95,6 +102,7 @@ export function buildPlayerFeeRows({
               payments,
               today,
               waivers: waiversByPlayer?.get(player.id),
+              charges: chargesByPlayer?.get(player.id),
             }),
       unassigned: unassignedPaidPayments(payments, lines),
     };

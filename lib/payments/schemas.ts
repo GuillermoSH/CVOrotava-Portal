@@ -91,6 +91,27 @@ export const setWaiverSchema = waiverTargetSchema.extend({
 /** Volver a cobrar: deshace la anulación de ese concepto/mes. */
 export const removeWaiverSchema = waiverTargetSchema;
 
+/** Cobro puntual a un grupo, con el importe de cada jugador. */
+export const createChargeSchema = z.object({
+  label: z.string().trim().min(1, "Indica el concepto").max(80),
+  due_date: paidDateSchema.nullish().transform((value) => value ?? null),
+  entries: z
+    .array(
+      z.object({
+        player_id: z.string().uuid("Jugador no válido"),
+        amount: z.coerce.number().positive("El importe debe ser mayor que 0").max(10000),
+      }),
+    )
+    .min(1, "Selecciona al menos un jugador")
+    .max(500)
+    .refine(
+      (entries) => new Set(entries.map((e) => e.player_id)).size === entries.length,
+      "Hay un jugador repetido",
+    ),
+});
+
+export const deleteChargeSchema = z.object({ charge_id: z.string().uuid() });
+
 export const deletePaymentSchema = z.object({
   id: z.string().uuid("Cobro no válido"),
 });

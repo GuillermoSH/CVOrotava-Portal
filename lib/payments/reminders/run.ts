@@ -24,6 +24,7 @@ import {
 import { isQuotaExhausted, sendEmail } from "@/lib/payments/reminders/resend";
 import { buildPlayerFeeRows } from "@/lib/payments/player-fee-rows";
 import { listExemptPlayerIds } from "@/lib/payments/repository/exemptions";
+import { listSeasonCharges } from "@/lib/payments/repository/charges";
 import { listSeasonWaivers } from "@/lib/payments/repository/waivers";
 import { listSeasonFeeLines } from "@/lib/payments/repository/fees";
 import { listSeasonPaymentFacts } from "@/lib/payments/repository/payments";
@@ -57,7 +58,8 @@ export async function loadFeeRows({
   const db = createServiceRoleClient();
   const season = getCurrentSeason(today);
 
-  const [players, lines, facts, history, exemptPlayerIds, waiversByPlayer] = await Promise.all([
+  const [players, lines, facts, history, exemptPlayerIds, waiversByPlayer, chargesByPlayer] =
+    await Promise.all([
     listPlayersForPayments(db, season),
     listSeasonFeeLines(db, season),
     listSeasonPaymentFacts(db, season),
@@ -66,6 +68,7 @@ export async function loadFeeRows({
       : Promise.resolve<ReminderHistoryEntry[]>([]),
     listExemptPlayerIds(db, season),
     listSeasonWaivers(db, season),
+    listSeasonCharges(db, season),
   ]);
 
   const rows = buildPlayerFeeRows({
@@ -76,6 +79,7 @@ export async function loadFeeRows({
     today,
     exemptPlayerIds,
     waiversByPlayer,
+    chargesByPlayer,
   });
   return { db, rows, history };
 }

@@ -161,6 +161,14 @@ export type FeeWaiverLike = {
   reason?: string | null;
 };
 
+/** Cobro puntual a este jugador (`payment_charges`): se comporta como un concepto único. */
+export type FeeChargeLike = {
+  code: string;
+  label: string;
+  amount: number;
+  due_date: string | null;
+};
+
 export type FeeObligation = {
   /** `code` para únicos, `code:mes` para mensualidades. */
   key: string;
@@ -235,6 +243,7 @@ export function computeObligations({
   payments,
   today,
   waivers = [],
+  charges = [],
 }: {
   season: SeasonId;
   audience: FeeAudience | null;
@@ -244,16 +253,16 @@ export function computeObligations({
   today: Date;
   /** Anulaciones del jugador en la temporada (lo anulado se resta de lo que debe). */
   waivers?: readonly FeeWaiverLike[];
+  /** Cobros a grupos que incluyen al jugador; se deben aunque no tenga tarifa. */
+  charges?: readonly FeeChargeLike[];
 }): FeeObligation[] {
-  if (!audience) return [];
-
   const out: FeeObligation[] = [];
   const audienceLines = lines
-    .filter((line) => line.audience === audience)
+    .filter((line) => audience != null && line.audience === audience)
     .sort((a, b) => a.sort_order - b.sort_order);
 
   for (const line of audienceLines) {
-    const amount = lineAmountFor(line, audience, paysExtendedMonthly);
+    const amount = lineAmountFor(line, audience!, paysExtendedMonthly);
     if (amount == null) continue;
 
     if (line.kind === "once") {
@@ -296,6 +305,26 @@ export function computeObligations({
         late: isSeasonMonthLate(season, month, today),
       });
     }
+  }
+
+  for (const charge of charges) {
+    const paid = sumPaid(payments, charge.code, null);
+    const { waived, reason } = waiverFor(waivers, charge.code, null, charge.amount);
+    const due = roundCents(charge.amount - waived);
+    out.push({
+      key: obligationKey(charge.code, null),
+      code: charge.code,
+      label: charge.label,
+      kind: "once",
+      month: null,
+      due,
+      paid,
+      remaining: Math.max(0, roundCents(due - paid)),
+      waived,
+      waivedReason: reason,
+      overdue: isOnceFeeOverdue(charge.due_date, today),
+      late: isOnceFeeLate(charge.due_date, today),
+    });
   }
 
   return out;

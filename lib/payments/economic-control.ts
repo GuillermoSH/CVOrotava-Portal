@@ -111,6 +111,7 @@ export function buildEconomicControl({
 
   for (const row of rows) {
     const who: PlayerRef = { playerId: row.id, name: row.full_name, teamName: row.team_name };
+    for (const o of row.obligations) if (!lineLabel.has(o.code)) lineLabel.set(o.code, o.label);
 
     const late = row.obligations.filter((o) => o.overdue && o.remaining > 0);
     if (late.length > 0) {

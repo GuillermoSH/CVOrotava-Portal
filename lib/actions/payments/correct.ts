@@ -4,6 +4,8 @@ import { invalidatePayments } from "@/lib/cache/invalidate";
 import { requirePaymentsWriteAccess } from "@/lib/payments/auth";
 import { getPaymentsDb } from "@/lib/payments/repository/client";
 import { getCachedSeasonFeeLines } from "@/lib/payments/cached-fees";
+import { isChargeCode } from "@/lib/payments/charges";
+import { loadSeasonFeeData } from "@/lib/payments/load";
 import { obligationConcept } from "@/lib/payments/fees";
 import {
   deletePayment,
@@ -64,6 +66,22 @@ export async function assignPaymentFeeAction(input: unknown): Promise<CorrectAct
     const parsed = assignPaymentFeeSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+    }
+
+    if (isChargeCode(parsed.data.fee_code)) {
+      const { rows } = await loadSeasonFeeData(new Date());
+      const charge = rows
+        .find((row) => row.payments.some((p) => p.id === parsed.data.id))
+        ?.obligations.find((o) => o.code === parsed.data.fee_code);
+      if (!charge) return { ok: false, error: "Ese cobro no incluye a este jugador" };
+
+      await updatePaymentFee(await getPaymentsDb(), parsed.data.id, {
+        fee_code: charge.code,
+        billing_month: null,
+        concept: charge.label,
+      });
+      invalidatePayments();
+      return { ok: true };
     }
 
     const lines = await getCachedSeasonFeeLines(getCurrentSeason());
