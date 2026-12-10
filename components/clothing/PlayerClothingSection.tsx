@@ -20,7 +20,7 @@ import { STOCK_MOVEMENT_KIND_LABELS } from "@/lib/clothing/constants";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatJerseyNumber } from "@/lib/clothing/formatJersey";
 import { formatProductShort } from "@/lib/clothing/formatProduct";
-import { formatSeasonShort, getCurrentSeason, getSeasonSelectOptions } from "@/lib/season";
+import { formatSeasonShort, getCurrentSeason, getSeasonSelectOptions, seasonOfDate } from "@/lib/season";
 import type {
   ClothingDeliveryHistoryItem,
   ClothingInventoryLotWithDetails,
@@ -78,8 +78,8 @@ export function PlayerClothingSection({
 
   const seasonOptions = useMemo(() => {
     const seasons = [
-      ...possession.map((item) => item.product.season),
-      ...history.map((item) => item.product.season),
+      ...possession.map((item) => seasonOfDate(item.delivered_at)),
+      ...history.map((item) => seasonOfDate(item.created_at)),
     ];
     return [
       { value: "all", label: "Todas" },
@@ -91,7 +91,7 @@ export function PlayerClothingSection({
     () =>
       season === "all"
         ? possession
-        : possession.filter((item) => item.product.season === season),
+        : possession.filter((item) => seasonOfDate(item.delivered_at) === season),
     [possession, season],
   );
 
@@ -99,7 +99,7 @@ export function PlayerClothingSection({
     () =>
       season === "all"
         ? history
-        : history.filter((item) => item.product.season === season),
+        : history.filter((item) => seasonOfDate(item.created_at) === season),
     [history, season],
   );
 
