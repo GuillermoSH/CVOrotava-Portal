@@ -1,5 +1,6 @@
 "use client";
 
+import { sizesForCategory } from "@/lib/clothing/constants";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
@@ -191,13 +192,22 @@ export function ManualInventorySheet({
           <ProductPicker
             products={seasonProducts}
             value={productId}
-            onChange={setProductId}
+            onChange={(next) => {
+              setProductId(next);
+              const category = seasonProducts.find((p) => p.id === next)?.category;
+              if (size && !sizesForCategory(category).includes(size)) setSize("");
+            }}
             id="manual-product"
             showSeason
           />
         )}
 
-        <SizePicker value={size} onChange={setSize} id="manual-size" />
+        <SizePicker
+          value={size}
+          onChange={setSize}
+          id="manual-size"
+          sizes={sizesForCategory(seasonProducts.find((p) => p.id === productId)?.category)}
+        />
 
         <FormInput
           label="Dorsal (opcional)"

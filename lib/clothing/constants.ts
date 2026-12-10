@@ -221,10 +221,14 @@ export const CLOTHING_YOUTH_SIZES = [
 
 export const CLOTHING_OTHER_SIZES = ["one_size"] as const;
 
+/** Calcetines: tramos de número de pie. */
+export const CLOTHING_SOCK_SIZES = ["sock_32_36", "sock_36_40", "sock_41_45", "sock_46_48"] as const;
+
 export const CLOTHING_SIZES = [
   ...CLOTHING_ADULT_SIZES,
   ...CLOTHING_YOUTH_SIZES,
   ...CLOTHING_OTHER_SIZES,
+  ...CLOTHING_SOCK_SIZES,
 ] as const;
 
 export type ClothingSize = (typeof CLOTHING_SIZES)[number];
@@ -252,10 +256,25 @@ export const CLOTHING_SIZE_LABELS: Record<ClothingSize, string> = {
   "164": "164",
   "176": "176",
   one_size: "Única",
+  sock_32_36: "32-36",
+  sock_36_40: "36-40",
+  sock_41_45: "41-45",
+  sock_46_48: "46-48",
 };
 
 export const CLOTHING_SIZE_GROUPS = [
   { id: "adult", label: "Adulto", sizes: CLOTHING_ADULT_SIZES },
   { id: "youth", label: "Infantil (cm)", sizes: CLOTHING_YOUTH_SIZES },
+  { id: "socks", label: "Calcetines (pie)", sizes: CLOTHING_SOCK_SIZES },
   { id: "other", label: "Otros", sizes: CLOTHING_OTHER_SIZES },
 ] as const;
+
+export function isSockSize(size: string): boolean {
+  return (CLOTHING_SOCK_SIZES as readonly string[]).includes(size);
+}
+
+/** Tallas que se ofrecen para una prenda; sin categoría, las de ropa (talla general). */
+export function sizesForCategory(category?: ClothingCategory | null): ClothingSize[] {
+  if (category === "socks") return [...CLOTHING_SOCK_SIZES, ...CLOTHING_OTHER_SIZES];
+  return CLOTHING_SIZES.filter((size) => !isSockSize(size));
+}

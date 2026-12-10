@@ -13,6 +13,7 @@ import { PlayerPicker } from "@/components/clothing/PlayerPicker";
 import { ProductColorBadge } from "@/components/clothing/ProductColorBadge";
 import { deliverInventoryAction } from "@/lib/actions/clothing/inventory";
 import { matchPlannedToStock } from "@/lib/clothing/plannedDeliveries";
+import { isSockSize } from "@/lib/clothing/constants";
 import { formatClothingSize } from "@/lib/clothing/formatSize";
 import { formatJerseyNumber } from "@/lib/clothing/formatJersey";
 import { formatProductName, formatProductShort } from "@/lib/clothing/formatProduct";
@@ -423,8 +424,11 @@ export function DeliveryForm({
                             ) === line.sourceKey,
                         );
                         const max = pool ? remainingOnPool(pool) + line.quantity : line.quantity;
+                        // La talla de la ficha es de ropa: no se compara con la de calcetines.
                         const offSize =
-                          player.clothing_size != null && line.size !== player.clothing_size;
+                          player.clothing_size != null &&
+                          !isSockSize(line.size) &&
+                          line.size !== player.clothing_size;
                         return (
                           <li key={line.sourceKey} className="dlv-line">
                             <div className="min-w-0 flex-1">

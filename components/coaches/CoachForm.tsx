@@ -439,7 +439,12 @@ export function CoachForm({
                 if (!size) return;
                 setValues((prev) => ({
                   ...prev,
-                  garment_sizes: Object.fromEntries(GARMENT_CATEGORIES.map((c) => [c, size])),
+                  garment_sizes: {
+                    ...prev.garment_sizes,
+                    ...Object.fromEntries(
+                      GARMENT_CATEGORIES.filter((c) => c !== "socks").map((c) => [c, size]),
+                    ),
+                  },
                 }));
               }}
               readOnly={false}

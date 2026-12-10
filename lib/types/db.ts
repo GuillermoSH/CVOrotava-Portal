@@ -243,7 +243,11 @@ export type ClothingSize =
   | "152"
   | "164"
   | "176"
-  | "one_size";
+  | "one_size"
+  | "sock_32_36"
+  | "sock_36_40"
+  | "sock_41_45"
+  | "sock_46_48";
 
 export type ClothingProduct = {
   id: string;
