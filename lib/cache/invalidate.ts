@@ -79,6 +79,11 @@ export function invalidateTasks() {
   revalidatePath(appRoutes.admin);
 }
 
+/** Solicitudes de inscripción: su pestaña en Plantilla. */
+export function invalidateSignups() {
+  revalidatePath(appRoutes.signups);
+}
+
 /** Anotaciones de un jugador: su ficha y el filtro «Con anotaciones» del listado. */
 export function invalidatePlayerNotes(playerId: string) {
   updateTag(playerNotesTag());
