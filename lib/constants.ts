@@ -38,6 +38,8 @@ export const appRoutes = {
   admin: "/admin",
   profile: "/perfil",
   tasks: "/admin/tareas",
+  /** Solicitudes de inscripción de la web (pestaña de Plantilla). */
+  signups: "/admin/solicitudes",
   clothing: {
     hub: "/admin/ropa",
     orders: "/admin/ropa/pedidos",

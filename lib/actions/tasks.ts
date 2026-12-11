@@ -1,8 +1,7 @@
 "use server";
 
-import { requirePortalRole } from "@/lib/auth/portal-access";
+import { requireStaffActor } from "@/lib/auth/staff-actor";
 import { invalidateTasks } from "@/lib/cache/invalidate";
-import { getRosterDb } from "@/lib/roster/repository/client";
 import {
   isDateKey,
   isTaskAssign,
@@ -34,24 +33,7 @@ export type TaskImageUploadResult =
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Solo admin y manager: las tareas son internas de dirección. */
-async function requireTasksAccess(): Promise<{
-  role: "admin" | "manager";
-  userId: string | null;
-  name: string | null;
-}> {
-  const role = await requirePortalRole();
-  if (role !== "admin" && role !== "manager") {
-    throw new Error("No tienes permiso para las tareas");
-  }
-  const { data } = await (await getRosterDb()).auth.getUser();
-  const user = data.user;
-  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
-  const fromMeta = [meta.full_name, meta.name].find(
-    (v): v is string => typeof v === "string" && v.trim() !== "",
-  );
-  return { role, userId: user?.id ?? null, name: fromMeta?.trim() ?? user?.email ?? null };
-}
+const requireTasksAccess = () => requireStaffActor("No tienes permiso para las tareas");
 
 function failure(e: unknown, fallback: string): TaskActionResult {
   return { ok: false, error: e instanceof Error ? e.message : fallback };

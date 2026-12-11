@@ -130,6 +130,14 @@ export function getDashboardRouteChrome(pathname: string): DashboardRouteChrome 
     };
   }
 
+  if (pathname === appRoutes.signups) {
+    return {
+      title: "Plantilla",
+      subtitle: "Solicitudes de inscripción que llegan desde la web.",
+      skeleton: "accounts",
+    };
+  }
+
   if (pathname === appRoutes.accounts) {
     return {
       title: "Plantilla",

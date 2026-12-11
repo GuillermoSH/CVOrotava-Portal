@@ -22,8 +22,8 @@ export function SidebarNav({
   const showAdminNav = homeHref === appRoutes.admin;
   const clothingActive =
     pathname === appRoutes.clothing.hub || pathname.startsWith(`${appRoutes.clothing.hub}/`);
-  /** «Plantilla» reúne jugadores y entrenadores. */
-  const rosterActive = [appRoutes.players.list, appRoutes.coaches.list, appRoutes.accounts].some(
+  /** «Plantilla» reúne jugadores, entrenadores y solicitudes. */
+  const rosterActive = [appRoutes.players.list, appRoutes.coaches.list, appRoutes.signups, appRoutes.accounts].some(
     (list) => pathname === list || pathname.startsWith(`${list}/`),
   );
   const paymentsActive =
