@@ -2,3 +2,6 @@ allowBuilds:
   esbuild: true
   unrs-resolver: true
   sharp: true
+# Dependencia de exceljs con avisos de seguridad que aún no sube.
+overrides:
+  exceljs>uuid: ^11.1.1
